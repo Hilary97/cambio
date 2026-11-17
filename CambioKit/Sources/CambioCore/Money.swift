@@ -1,0 +1,153 @@
+import Foundation
+
+/// Money handling. Every amount is an integer number of centavos; floats never
+/// touch the arithmetic, so no rounding error can reach the counter.
+public enum Money {
+    /// Longest whole part accepted by `parseAmount`, measured after dropping leading zeros.
+    public static let maxWholeDigits = 12
+
+    /// Round steps offered as quick cash, in centavos: 50, 100, 200, 500 and 1000 pesos.
+    public static let quickCashSteps = [5_000, 10_000, 20_000, 50_000, 100_000]
+
+    // MARK: - Parsing
+
+    /// Reads written text as centavos, or `nil` when the text is not a valid amount.
+    ///
+    /// Accepted: `1500`, `$1,500`, `1500.5`, `1,500.50`, `1.500` (1500), `1,50` (1.50),
+    /// `0.05`, `0.` (0) and a trailing separator such as `12,5,` (1250).
+    /// Rejected: empty text, letters, negative signs, `1.2345`, `1,,500`, `12,3456`.
+    public static func parseAmount(_ raw: String) -> Int? {
+        let cleaned = raw.filter { $0 != " " && $0 != "$" }
+        guard !cleaned.isEmpty, cleaned.allSatisfy(isAmountCharacter) else { return nil }
+
+        var body = cleaned
+        if let last = body.last, last == "." || last == "," {
+            body.removeLast()
+        }
+        guard !body.isEmpty, let parts = splitAmount(body) else { return nil }
+        guard isDigits(parts.whole), parts.fraction.count <= 2,
+              parts.fraction.allSatisfy({ isDigit($0) }) else { return nil }
+
+        let significantWhole = parts.whole.drop(while: { $0 == "0" })
+        guard significantWhole.count <= maxWholeDigits,
+              let wholeUnits = Int(significantWhole.isEmpty ? "0" : String(significantWhole))
+        else { return nil }
+
+        let fractionDigits = parts.fraction + String(repeating: "0", count: 2 - parts.fraction.count)
+        return wholeUnits * 100 + (Int(fractionDigits) ?? 0)
+    }
+
+    /// Splits the numeric body into a whole part and a fraction, honouring the
+    /// separator rules: the rightmost separator wins as the decimal mark, a lone
+    /// separator followed by one or two digits is decimal, and anything else must
+    /// be the grouped form (`1.234.567`).
+    private static func splitAmount(_ text: String) -> (whole: String, fraction: String)? {
+        let lastDot = text.lastIndex(of: ".")
+        let lastComma = text.lastIndex(of: ",")
+
+        switch (lastDot, lastComma) {
+        case let (dot?, comma?):
+            let decimalIsDot = dot > comma
+            let decimalIndex = decimalIsDot ? dot : comma
+            let thousandsMark: Character = decimalIsDot ? "," : "."
+            let wholeText = String(text[text.startIndex..<decimalIndex])
+            let fractionText = String(text[text.index(after: decimalIndex)...])
+            guard let grouped = groupedDigits(wholeText, separator: thousandsMark) else { return nil }
+            return (grouped, fractionText)
+        case (nil, nil):
+            return (text, "")
+        case let (dot?, nil):
+            return singleSeparatorParts(text, separator: ".", lastIndex: dot)
+        case let (nil, comma?):
+            return singleSeparatorParts(text, separator: ",", lastIndex: comma)
+        }
+    }
+
+    private static func singleSeparatorParts(
+        _ text: String,
+        separator: Character,
+        lastIndex: String.Index
+    ) -> (whole: String, fraction: String)? {
+        let parts = text.split(separator: separator, omittingEmptySubsequences: false)
+        if parts.count == 2, (1...2).contains(parts[1].count) {
+            return (String(parts[0]), String(parts[1]))
+        }
+        guard let grouped = groupedDigits(text, separator: separator) else { return nil }
+        return (grouped, "")
+    }
+
+    /// Validates `\d{1,3}(<separator>\d{3})+` and returns the digits without separators.
+    private static func groupedDigits(_ text: String, separator: Character) -> String? {
+        let groups = text.split(separator: separator, omittingEmptySubsequences: false)
+        guard groups.count >= 2,
+              (1...3).contains(groups[0].count),
+              groups[0].allSatisfy({ isDigit($0) }) else { return nil }
+        for group in groups.dropFirst() {
+            guard group.count == 3, group.allSatisfy({ isDigit($0) }) else { return nil }
+        }
+        return groups.joined()
+    }
+
+    // MARK: - Formatting
+
+    /// `$1,500.50`, always two decimals, sign before the symbol: `-$1,500.00`.
+    public static func formatCents(_ cents: Int) -> String {
+        let magnitude = cents.magnitude
+        return "\(cents < 0 ? "-" : "")$\(groupedWholeDigits(magnitude / 100)).\(twoDigits(magnitude % 100))"
+    }
+
+    /// `1500.00`: the plain editing value, without symbol or grouping.
+    public static func toInputValue(_ cents: Int) -> String {
+        let magnitude = cents.magnitude
+        return "\(cents < 0 ? "-" : "")\(magnitude / 100).\(twoDigits(magnitude % 100))"
+    }
+
+    private static func twoDigits(_ value: UInt) -> String {
+        value < 10 ? "0\(value)" : "\(value)"
+    }
+
+    private static func groupedWholeDigits(_ value: UInt) -> String {
+        let digits = Array(String(value))
+        var result = ""
+        for (offset, digit) in digits.enumerated() {
+            if offset > 0, (digits.count - offset) % 3 == 0 { result.append(",") }
+            result.append(digit)
+        }
+        return result
+    }
+
+    // MARK: - Rounds
+
+    /// Rounds up to the next multiple of `step`; a non-positive step is a no-op.
+    public static func nextMultiple(of value: Int, step: Int) -> Int {
+        guard step > 0 else { return value }
+        return Int((Double(value) / Double(step)).rounded(.up)) * step
+    }
+
+    /// Cash amounts that cover `totalCents` exactly at each round, ascending and without
+    /// duplicates. A round that equals the total is not offered: it adds nothing.
+    public static func quickCashOptions(totalCents: Int) -> [Int] {
+        guard totalCents > 0 else { return [] }
+        var options: [Int] = []
+        for step in quickCashSteps {
+            let candidate = nextMultiple(of: totalCents, step: step)
+            guard candidate > totalCents, !options.contains(candidate) else { continue }
+            options.append(candidate)
+        }
+        return options.sorted()
+    }
+
+    // MARK: - Character helpers
+
+    private static func isDigit(_ character: Character) -> Bool {
+        character >= "0" && character <= "9"
+    }
+
+    private static func isAmountCharacter(_ character: Character) -> Bool {
+        isDigit(character) || character == "." || character == ","
+    }
+
+    private static func isDigits(_ text: String) -> Bool {
+        !text.isEmpty && text.allSatisfy({ isDigit($0) })
+    }
+}
