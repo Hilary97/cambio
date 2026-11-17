@@ -1,0 +1,182 @@
+import Foundation
+
+/// One label and one value. The status line and the panels share these shapes so the same
+/// wording cannot drift between screens.
+public struct StatusLine: Equatable, Sendable {
+    public let label: String
+    public let value: String
+
+    public init(label: String, value: String) {
+        self.label = label
+        self.value = value
+    }
+}
+
+public struct PanelPresentation: Equatable, Sendable {
+    public let headline: String
+    public let amount: String
+    public let body: String
+
+    public init(headline: String, amount: String, body: String) {
+        self.headline = headline
+        self.amount = amount
+        self.body = body
+    }
+}
+
+/// Every user-facing string, in one place. The wording matches the reference app.
+public enum CambioCopy {
+    // MARK: - Titles
+    public static let changeTitle = "CAMBIO"
+    public static let changeSubtitle = "Vuelto en efectivo"
+    public static let total = "Total a cobrar"
+    public static let received = "Efectivo recibido"
+    public static let splitToggle = "Dividir cuenta"
+    public static let people = "Número de personas"
+    public static let breakdown = "DESGLOSE"
+    public static let totalFooter = "TOTAL"
+    public static let handedChange = "VUELTO ENTREGADO"
+    public static let newOperation = "Nueva operación"
+    public static let quickCash = "MONTOS RÁPIDOS"
+    public static let addBills = "SUMAR BILLETES"
+    public static let exactCash = "Exacto"
+    public static let charge = "Cobrar"
+    public static let undo = "Deshacer"
+    public static let edit = "EDITAR"
+    public static let charged = "COBRADA"
+    public static let clearAll = "Borrar todo"
+    public static let deleteLast = "Borrar último dígito"
+    public static let decimalSeparator = "Separador decimal"
+
+    // MARK: - States
+    public static let invalid = "Monto no válido"
+    public static let missing = "Faltan"
+    public static let change = "Vuelto"
+    public static let exact = "Pago justo"
+
+    // MARK: - Bodies
+    public static let peopleHint = "Entre 1 y 50. Los centavos que sobran van a las primeras personas."
+    public static let splitEmpty = "Ingresa el total a cobrar para repartir la cuenta."
+    public static let waitingBody = "Ingresa el total y el efectivo recibido para ver el desglose."
+    public static let shortBody = "El efectivo recibido todavía no alcanza el total."
+    public static let invalidBody = "Revisa los montos: solo números y hasta dos decimales."
+    public static let exactBody = "No hace falta entregar billetes ni monedas."
+    public static let personWaiting = "Ingresa el monto recibido."
+    public static let personInvalid = "Monto inválido."
+    public static let splitPrompt = "Elige cuántas personas para repartir la cuenta."
+    public static let splitComplete = "Cuenta completa: todas las personas están cobradas."
+
+    // MARK: - Composed strings
+    public static func received(forPerson index: Int) -> String {
+        "Recibido de persona \(index + 1)"
+    }
+
+    public static func personLabel(index: Int, shareCents: Int) -> String {
+        "Persona \(index + 1) · \(Money.formatCents(shareCents))"
+    }
+
+    public static func tally(settled: Int, count: Int) -> String {
+        "Cobradas \(settled) de \(count)"
+    }
+
+    public static func remainderNote(_ cents: Int) -> String {
+        "No hay moneda para \(Money.formatCents(cents)) de vuelto."
+    }
+
+    /// `+$50`, `+$100`: the peso amount without the cents that are always zero.
+    public static func addBillLabel(_ cents: Int) -> String {
+        "+" + Money.formatCents(cents).replacingOccurrences(of: ".00", with: "")
+    }
+
+    public static func personShort(_ cents: Int) -> String {
+        "Faltan \(Money.formatCents(cents))."
+    }
+
+    public static func personChange(_ cents: Int, settled: Bool) -> String {
+        let amount = Money.formatCents(cents)
+        return settled ? "Cobrada · Cambio: \(amount)" : "Cambio: \(amount)"
+    }
+
+    public static func pendingCopy(count: Int, settled: Int) -> String {
+        let pending = max(0, count - settled)
+        switch pending {
+        case 0: return splitComplete
+        case 1: return "Falta cobrar 1 persona."
+        default: return "Faltan cobrar \(pending) personas."
+        }
+    }
+
+    /// The inline breakdown under a settled person: `$200.00 × 1 · $100.00 × 1`.
+    public static func inlineBreakdown(_ change: ChangeResult) -> String {
+        var pieces = change.rows.map { "\(Money.formatCents($0.cents)) × \($0.count)" }
+        if change.remainderCents > 0 {
+            pieces.append(remainderNote(change.remainderCents))
+        }
+        return pieces.joined(separator: " · ")
+    }
+
+    public static func personFeedback(status: PersonStatus, settled: Bool) -> String {
+        switch status {
+        case .empty: return personWaiting
+        case .invalid: return personInvalid
+        case let .short(missingCents): return personShort(missingCents)
+        case let .ready(change): return personChange(change.changeCents, settled: settled)
+        }
+    }
+
+    /// What a screen reader says for an amount card: the amount, the emptiness or the error.
+    public static func spokenValue(for text: String) -> String {
+        if let cents = Money.parseAmount(text) { return Money.formatCents(cents) }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Vacío" : invalid
+    }
+
+    // MARK: - Status line
+    public static func statusLine(
+        isSplit: Bool,
+        status: PaymentStatus,
+        summary: SplitSummary
+    ) -> StatusLine {
+        if isSplit {
+            return StatusLine(
+                label: tally(settled: summary.settledCount, count: summary.count),
+                value: Money.formatCents(summary.changeCents)
+            )
+        }
+        switch status {
+        case .waiting:
+            return StatusLine(label: change, value: "—")
+        case .invalid:
+            return StatusLine(label: invalid, value: "—")
+        case let .short(missingCents):
+            return StatusLine(label: missing, value: Money.formatCents(missingCents))
+        case let .ready(change):
+            return StatusLine(label: CambioCopy.change, value: Money.formatCents(change.changeCents))
+        }
+    }
+
+    // MARK: - Result panel
+    public static func panel(status: PaymentStatus) -> PanelPresentation {
+        switch status {
+        case .waiting:
+            return PanelPresentation(headline: change, amount: "—", body: waitingBody)
+        case .invalid:
+            return PanelPresentation(headline: invalid, amount: "—", body: invalidBody)
+        case let .short(missingCents):
+            return PanelPresentation(
+                headline: missing,
+                amount: Money.formatCents(missingCents),
+                body: shortBody
+            )
+        case let .ready(change):
+            if change.changeCents == 0 {
+                return PanelPresentation(headline: exact, amount: Money.formatCents(0), body: exactBody)
+            }
+            return PanelPresentation(
+                headline: CambioCopy.change,
+                amount: Money.formatCents(change.changeCents),
+                body: ""
+            )
+        }
+    }
+}
