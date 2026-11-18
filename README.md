@@ -14,6 +14,7 @@ CambioApp.xcodeproj/        iOS app target (Xcode 16 or newer)
 CambioApp/
   Cambio.swift              @main entry point
   Views/                    SwiftUI screen and components
+  Assets.xcassets/          app icon: a peso sign inside an exchange ring
 CambioKit/                  Swift package: the domain, macOS-compatible, no SwiftUI
   Sources/CambioCore/
     Money.swift             parsing, formatting, rounds, quick cash
