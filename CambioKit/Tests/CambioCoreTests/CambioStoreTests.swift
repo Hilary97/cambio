@@ -547,4 +547,52 @@ struct CambioStoreTests {
         store.setTotalText("abc")
         #expect(store.isUnreadable(.total))
     }
+
+    @Test("A share is read by index, and a row that does not exist has none")
+    func shareAtIsTotal() {
+        let store = CambioStore()
+        store.setTotalText("1000")
+        store.setSplit(true)
+        store.setPeopleCount(3)
+        #expect(store.share(at: 0) == 33_334)
+        #expect(store.share(at: 2) == 33_333)
+        #expect(store.share(at: 3) == nil, "there is no fourth person")
+        #expect(store.share(at: -1) == nil)
+    }
+
+    @Test("Nueva operación leaves no row to draw instead of a stale index")
+    func resetOperationLeavesNoStaleShares() {
+        let store = CambioStore()
+        store.setTotalText("1000")
+        store.setSplit(true)
+        store.setPeopleCount(3)
+        store.setPersonText("500", at: 0)
+        store.charge(person: 0)
+        store.resetOperation()
+        #expect(store.shares.isEmpty)
+        #expect(store.share(at: 2) == nil, "SwiftUI still asks for the row it is removing")
+        #expect(store.personStatus(2) == .empty)
+    }
+
+    @Test("Removing people leaves the rows that are gone without a share")
+    func fewerPeopleLeaveNoStaleShares() {
+        let store = CambioStore()
+        store.setTotalText("1000")
+        store.setSplit(true)
+        store.setPeopleCount(3)
+        store.setPeopleCount(1)
+        #expect(store.share(at: 0) == 100_000)
+        #expect(store.share(at: 2) == nil)
+    }
+
+    @Test("Clearing the total leaves no stale share either")
+    func clearingTotalLeavesNoStaleShares() {
+        let store = CambioStore()
+        store.setTotalText("1000")
+        store.setSplit(true)
+        store.setPeopleCount(2)
+        store.setTotalText("")
+        #expect(store.share(at: 0) == nil)
+        #expect(store.shares.isEmpty)
+    }
 }

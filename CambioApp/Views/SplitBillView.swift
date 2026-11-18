@@ -74,49 +74,51 @@ struct SplitBillView: View {
     }
 
     /// A charged person collapses to one compact row so the result panel stays on screen
-    /// even with many people. A pending row keeps its own rendering untouched.
+    /// even with many people. A pending row keeps its own rendering untouched. A row whose
+    /// share no longer exists draws nothing: it is on its way out.
+    @ViewBuilder
     private func settledPersonRow(_ index: Int) -> some View {
-        let share = store.shares[index]
-        let status = store.personStatus(index)
-
-        return HStack(alignment: .center, spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(CambioCopy.personLabel(index: index, shareCents: share))
-                        .font(.subheadline.weight(.semibold))
-                        .strikethrough()
-                        .foregroundStyle(Theme.success)
+        if let share = store.share(at: index) {
+            let status = store.personStatus(index)
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(CambioCopy.personLabel(index: index, shareCents: share))
+                            .font(.subheadline.weight(.semibold))
+                            .strikethrough()
+                            .foregroundStyle(Theme.success)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Text(Money.groupedInput(personCashText(index)))
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.success)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    Text(CambioCopy.personFeedback(status: status, settled: true))
+                        .font(.footnote)
+                        .foregroundStyle(feedbackColor(status, isSettled: true))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                    Text(Money.groupedInput(personCashText(index)))
-                        .font(.subheadline.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(Theme.success)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                    if let change = status.change, !change.rows.isEmpty {
+                        Text(CambioCopy.inlineBreakdown(change))
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.mutedText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
                 }
-                Text(CambioCopy.personFeedback(status: status, settled: true))
-                    .font(.footnote)
-                    .foregroundStyle(feedbackColor(status, isSettled: true))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                if let change = status.change, !change.rows.isEmpty {
-                    Text(CambioCopy.inlineBreakdown(change))
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(Theme.mutedText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
+                Spacer(minLength: 8)
+                undoButton(index)
             }
-            Spacer(minLength: 8)
-            undoButton(index)
-        }
-        .padding(10)
-        .background(Theme.successSurface)
-        .clipShape(RoundedRectangle(cornerRadius: Metrics.innerRadius))
-        .overlay {
-            RoundedRectangle(cornerRadius: Metrics.innerRadius).strokeBorder(Theme.successBorder)
+            .padding(10)
+            .background(Theme.successSurface)
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.innerRadius))
+            .overlay {
+                RoundedRectangle(cornerRadius: Metrics.innerRadius).strokeBorder(Theme.successBorder)
+            }
         }
     }
 
@@ -136,84 +138,86 @@ struct SplitBillView: View {
         .accessibilityLabel("Deshacer cobro de persona \(index + 1)")
     }
 
+    @ViewBuilder
     private func pendingPersonRow(_ index: Int) -> some View {
-        let share = store.shares[index]
-        let status = store.personStatus(index)
-        let isSettled = store.settledPeople.contains(index)
-        let isLocked = store.isLocked(index)
+        if let share = store.share(at: index) {
+            let status = store.personStatus(index)
+            let isSettled = store.settledPeople.contains(index)
+            let isLocked = store.isLocked(index)
 
-        return VStack(alignment: .leading, spacing: 8) {
-            Text(CambioCopy.personLabel(index: index, shareCents: share))
-                .font(.subheadline.weight(.semibold))
-                .strikethrough(isLocked)
-                .foregroundStyle(isLocked ? Theme.success : Theme.text)
-
-            Button {
-                store.select(.person(index))
-            } label: {
-                HStack(spacing: 8) {
-                    Text(Money.groupedInput(personCashText(index)))
-                        .font(.title3.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(store.personTexts[index] == nil ? Theme.disabledText : Theme.text)
-                    Spacer(minLength: 8)
-                    Text(isSettled ? CambioCopy.charged : CambioCopy.edit)
-                        .font(.caption2.weight(.bold))
-                        .tracking(0.8)
-                        .foregroundStyle(isSettled ? Theme.success : Theme.mutedText)
-                }
-                .frame(minHeight: Metrics.touchTarget)
-                .padding(.horizontal, 10)
-                .background(Theme.card)
-                .clipShape(RoundedRectangle(cornerRadius: Metrics.chipRadius))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Metrics.chipRadius)
-                        .strokeBorder(
-                            store.target == .person(index) ? Theme.activeBorder : Theme.cardBorder,
-                            lineWidth: store.target == .person(index) ? 2 : 1
-                        )
-                }
-            }
-            .buttonStyle(PressableStyle())
-            .disabled(isLocked)
-            .accessibilityLabel("Editar recibido de persona \(index + 1)")
-
-            Text(CambioCopy.personFeedback(status: status, settled: isSettled))
-                .font(.footnote)
-                .foregroundStyle(feedbackColor(status, isSettled: isSettled))
-
-            if let change = status.change, !change.rows.isEmpty {
-                Text(CambioCopy.inlineBreakdown(change))
-                    .font(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.mutedText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Button {
-                if isSettled {
-                    store.undo(person: index)
-                } else {
-                    chargeTick += 1
-                    store.charge(person: index)
-                }
-            } label: {
-                Text(isSettled ? CambioCopy.undo : CambioCopy.charge)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(CambioCopy.personLabel(index: index, shareCents: share))
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(isSettled ? Theme.primaryButtonText : Theme.primaryButtonText)
-                    .frame(maxWidth: .infinity, minHeight: Metrics.touchTarget)
-                    .background(chargeBackground(isSettled: isSettled, status: status))
+                    .strikethrough(isLocked)
+                    .foregroundStyle(isLocked ? Theme.success : Theme.text)
+
+                Button {
+                    store.select(.person(index))
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(Money.groupedInput(personCashText(index)))
+                            .font(.title3.weight(.bold))
+                            .monospacedDigit()
+                            .foregroundStyle(store.personTexts[index] == nil ? Theme.disabledText : Theme.text)
+                        Spacer(minLength: 8)
+                        Text(isSettled ? CambioCopy.charged : CambioCopy.edit)
+                            .font(.caption2.weight(.bold))
+                            .tracking(0.8)
+                            .foregroundStyle(isSettled ? Theme.success : Theme.mutedText)
+                    }
+                    .frame(minHeight: Metrics.touchTarget)
+                    .padding(.horizontal, 10)
+                    .background(Theme.card)
                     .clipShape(RoundedRectangle(cornerRadius: Metrics.chipRadius))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Metrics.chipRadius)
+                            .strokeBorder(
+                                store.target == .person(index) ? Theme.activeBorder : Theme.cardBorder,
+                                lineWidth: store.target == .person(index) ? 2 : 1
+                            )
+                    }
+                }
+                .buttonStyle(PressableStyle())
+                .disabled(isLocked)
+                .accessibilityLabel("Editar recibido de persona \(index + 1)")
+
+                Text(CambioCopy.personFeedback(status: status, settled: isSettled))
+                    .font(.footnote)
+                    .foregroundStyle(feedbackColor(status, isSettled: isSettled))
+
+                if let change = status.change, !change.rows.isEmpty {
+                    Text(CambioCopy.inlineBreakdown(change))
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.mutedText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Button {
+                    if isSettled {
+                        store.undo(person: index)
+                    } else {
+                        chargeTick += 1
+                        store.charge(person: index)
+                    }
+                } label: {
+                    Text(isSettled ? CambioCopy.undo : CambioCopy.charge)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(isSettled ? Theme.primaryButtonText : Theme.primaryButtonText)
+                        .frame(maxWidth: .infinity, minHeight: Metrics.touchTarget)
+                        .background(chargeBackground(isSettled: isSettled, status: status))
+                        .clipShape(RoundedRectangle(cornerRadius: Metrics.chipRadius))
+                }
+                .buttonStyle(PressableStyle())
+                .disabled(!isSettled && status.change == nil)
             }
-            .buttonStyle(PressableStyle())
-            .disabled(!isSettled && status.change == nil)
-        }
-        .padding(12)
-        .background(isLocked ? Theme.successSurface : Theme.canvas)
-        .clipShape(RoundedRectangle(cornerRadius: Metrics.innerRadius))
-        .overlay {
-            RoundedRectangle(cornerRadius: Metrics.innerRadius)
-                .strokeBorder(isLocked ? Theme.successBorder : Theme.cardBorder)
+            .padding(12)
+            .background(isLocked ? Theme.successSurface : Theme.canvas)
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.innerRadius))
+            .overlay {
+                RoundedRectangle(cornerRadius: Metrics.innerRadius)
+                    .strokeBorder(isLocked ? Theme.successBorder : Theme.cardBorder)
+            }
         }
     }
 

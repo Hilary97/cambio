@@ -54,6 +54,15 @@ public final class CambioStore {
         return Split.splitEvenly(totalCents: totalCents, people: peopleCount)
     }
 
+    /// A person's share, or nothing when that row no longer exists. SwiftUI keeps asking a
+    /// `ForEach` for the content of rows it is removing — after `Nueva operación`, after the
+    /// total is cleared, after the count drops — and those rows outlive the array, so this
+    /// answer has to be total instead of trapping on a stale index.
+    public func share(at index: Int) -> Int? {
+        let shares = shares
+        return shares.indices.contains(index) ? shares[index] : nil
+    }
+
     public func personStatus(_ index: Int) -> PersonStatus {
         let shares = shares
         guard shares.indices.contains(index) else { return .empty }
