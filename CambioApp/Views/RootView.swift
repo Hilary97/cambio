@@ -36,7 +36,7 @@ public struct RootView: View {
                     label: CambioCopy.total,
                     text: store.totalDisplayText,
                     isActive: store.target == .total,
-                    isInvalid: store.isUnreadable(.total),
+                    isInvalid: store.isUnreadable(.total) || store.isCalculatorFailure,
                     isExpression: store.calculatorDisplay != nil
                 ) {
                     store.select(.total)

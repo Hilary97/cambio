@@ -173,6 +173,9 @@ public final class CambioStore {
     }
 
     public func appendDecimalSeparator() {
+        // The right side of an expression is a whole peso count, so there is no decimal to add:
+        // ignoring the key keeps the expression instead of quietly replacing it.
+        guard !isCalculatorEditing else { return }
         var current = editableText()
         guard !current.contains("."), !current.contains(",") else { return }
         if current.isEmpty { current = "0" }
@@ -218,8 +221,15 @@ public final class CambioStore {
         return CambioCopy.calculatorFailure(failure)
     }
 
-    /// `=` answers only with a right side to apply, so the key fades instead of guessing.
-    public var canResolveCalculation: Bool { calculator?.isReadyToResolve == true }
+    /// `=` answers only with a right side to apply, so the key fades instead of guessing. Like the
+    /// operator keys, it lives on the total and nowhere else.
+    public var canResolveCalculation: Bool {
+        isCalculatorAvailable && calculator?.isReadyToResolve == true
+    }
+
+    /// Whether the line on the total card is a refusal rather than an expression, so the card can
+    /// draw it as the error it is.
+    public var isCalculatorFailure: Bool { calculator?.failure != nil }
 
     /// A green operator key: opens the expression on the first tap, and closes the previous
     /// operation on every later one.
@@ -238,7 +248,7 @@ public final class CambioStore {
     /// `=`: writes the result into the total and closes the expression. A refused expression writes
     /// nothing and keeps its operands, so the next digit fixes it.
     public func resolveCalculator() {
-        guard let result = calculator?.resolve() else { return }
+        guard isCalculatorAvailable, let result = calculator?.resolve() else { return }
         calculator = nil
         setTotalText(Money.editableInput(result))
     }

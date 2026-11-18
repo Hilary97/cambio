@@ -30,9 +30,9 @@ struct AmountCard: View {
                             .foregroundStyle(Theme.mutedText)
                     }
                     Text(displayText)
-                        .font(.title2.weight(.heavy))
+                        .font(font)
                         .monospacedDigit()
-                        .foregroundStyle(text.isEmpty ? Theme.disabledText : Theme.text)
+                        .foregroundStyle(textColor)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 }
@@ -57,6 +57,16 @@ struct AmountCard: View {
     private var displayText: String {
         if isExpression { return text }
         return text.isEmpty ? "0.00" : Money.groupedInput(text)
+    }
+
+    /// A refusal is a sentence, not a number: it needs a size a whole line of words fits in.
+    private var font: Font {
+        isExpression && isInvalid ? .subheadline.weight(.semibold) : .title2.weight(.heavy)
+    }
+
+    private var textColor: Color {
+        if isInvalid { return Theme.danger }
+        return text.isEmpty ? Theme.disabledText : Theme.text
     }
 
     private var borderColor: Color {
