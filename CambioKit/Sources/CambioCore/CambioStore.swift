@@ -51,12 +51,27 @@ public final class CambioStore {
 
     public var splitSummary: SplitSummary { summarizeSplit(lines) }
 
+    /// The amount the quick-cash chips act on: the cash that comes in. On a split bill each
+    /// person pays their own share, so the chips follow the person under edit and never the
+    /// total, which nobody hands over at once.
+    public var cashCents: Int? {
+        guard isSplit else { return totalCents }
+        let shares = shares
+        let index = personUnderEdit
+        return shares.indices.contains(index) ? shares[index] : nil
+    }
+
+    /// Where the chips write: the received field, or the person under edit on a split bill.
+    public var cashTarget: KeypadTarget {
+        isSplit ? .person(personUnderEdit) : .received
+    }
+
     public var quickCashOptions: [Int] {
-        totalCents.map { Money.quickCashOptions(totalCents: $0) } ?? []
+        cashCents.map { Money.quickCashOptions(totalCents: $0) } ?? []
     }
 
     public var exactCashValue: String? {
-        totalCents.map { Money.toInputValue($0) }
+        cashCents.map { Money.toInputValue($0) }
     }
 
     /// A person is locked once they have paid enough; `Deshacer` is the only way back.
@@ -148,22 +163,17 @@ public final class CambioStore {
         personTexts[index] = value
     }
 
-    /// `Exacto`: the customer hands over the total, no change at all.
+    /// `Exacto`: the customer hands over the amount, no change at all. On a split bill that is
+    /// the person's own share.
     public func fillExactCash() {
-        guard let totalCents else { return }
-        setReceivedText(Money.toInputValue(totalCents))
-        target = .received
+        guard let cashCents else { return }
+        writeCash(cashCents)
     }
 
+    /// A quick cash round replaces the active cash field; it never adds, so a mis-tap is one
+    /// more tap away from correct.
     public func applyQuickCash(_ cents: Int) {
-        setReceivedText(Money.toInputValue(cents))
-        target = .received
-    }
-
-    /// `+$N`: unreadable text is discarded instead of added to garbage.
-    public func addCash(_ cents: Int) {
-        setReceivedText(Money.toInputValue((receivedCents ?? 0) + cents))
-        target = .received
+        writeCash(cents)
     }
 
     // MARK: - Split bill
@@ -225,6 +235,15 @@ public final class CambioStore {
 
     private func editableText() -> String {
         displayText(for: target)
+    }
+
+    /// Writes a chip's amount into the cash field the keypad can reach, and points the keypad
+    /// at it. A locked row refuses both, so a charged person keeps its amount.
+    private func writeCash(_ cents: Int) {
+        let destination = cashTarget
+        select(destination)
+        guard target == destination else { return }
+        write(Money.toInputValue(cents))
     }
 
     private func write(_ value: String) {

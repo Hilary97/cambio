@@ -93,17 +93,55 @@ struct CambioStoreTests {
         #expect(store.receivedText == "2000.00", "the round replaces, it does not add")
     }
 
-    @Test("Adding bills sums onto the received amount and discards garbage")
-    func addingBills() {
+    @Test("On a split bill the quick cash rounds follow the person's share, not the total")
+    func quickCashOnSplitFollowsShare() {
         let store = CambioStore()
-        store.addCash(50_000)
-        #expect(store.receivedText == "500.00")
-        store.addCash(50_000)
-        #expect(store.receivedText == "1000.00")
+        store.setTotalText("1400")
+        store.setSplit(true)
+        store.setPeopleCount(2)
+        #expect(store.shares == [70_000, 70_000])
+        #expect(store.quickCashOptions == Money.quickCashOptions(totalCents: 70_000))
+        #expect(store.quickCashOptions != Money.quickCashOptions(totalCents: 140_000),
+                "the total's rounds would be four times the cash each person hands over")
+    }
 
-        store.setReceivedText("abc")
-        store.addCash(50_000)
-        #expect(store.receivedText == "500.00", "unreadable text is dropped, not added to")
+    @Test("On a split bill a quick cash round writes the person under edit and points the keypad there")
+    func quickCashOnSplitWritesPerson() {
+        let store = CambioStore()
+        store.setTotalText("1400")
+        store.setSplit(true)
+        store.setPeopleCount(2)
+        store.applyQuickCash(75_000)
+        #expect(store.personTexts[0] == "750.00")
+        #expect(store.target == .person(0))
+        #expect(store.receivedText == "", "the simple-mode field stays untouched")
+    }
+
+    @Test("Exacto on a split bill charges the person's own share")
+    func exactoOnSplitFillsShare() {
+        let store = CambioStore()
+        store.setTotalText("1400")
+        store.setSplit(true)
+        store.setPeopleCount(2)
+        store.fillExactCash()
+        #expect(store.personTexts[0] == "700.00")
+        #expect(store.target == .person(0))
+        #expect(store.exactCashValue == "700.00")
+    }
+
+    @Test("A charged row keeps its amount: the rounds move to the next pending person")
+    func quickCashFollowsPendingPerson() {
+        let store = CambioStore()
+        store.setTotalText("1400")
+        store.setSplit(true)
+        store.setPeopleCount(2)
+        store.applyQuickCash(70_000)
+        store.charge(person: 0)
+        #expect(store.target == .person(1))
+
+        store.applyQuickCash(100_000)
+        #expect(store.personTexts[0] == "700.00", "the charged row is not touched")
+        #expect(store.personTexts[1] == "1000.00")
     }
 
     @Test("Editing the total invalidates every capture")

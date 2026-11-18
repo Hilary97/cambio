@@ -66,6 +66,19 @@ struct MoneyTests {
         #expect(Money.nextMultiple(of: 135_000, step: 0) == 135_000)
     }
 
+    @Test("The change rounds to the nearest peso, half a peso going up")
+    func roundToNearestPeso() {
+        #expect(Money.roundToNearestPeso(0) == 0)
+        #expect(Money.roundToNearestPeso(49) == 0)
+        #expect(Money.roundToNearestPeso(50) == 100)
+        #expect(Money.roundToNearestPeso(149) == 100)
+        #expect(Money.roundToNearestPeso(150) == 200)
+        #expect(Money.roundToNearestPeso(12_340) == 12_300)
+        #expect(Money.roundToNearestPeso(12_360) == 12_400)
+        #expect(Money.roundToNearestPeso(100) == 100, "a whole peso is already round")
+        #expect(Money.roundToNearestPeso(-150) == -200, "ties go away from zero")
+    }
+
     @Test("Quick cash offers only rounds strictly above the total")
     func quickCash() {
         #expect(Money.quickCashOptions(totalCents: 135_000) == [140_000, 150_000, 200_000])

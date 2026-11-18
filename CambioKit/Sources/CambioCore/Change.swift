@@ -48,25 +48,32 @@ public struct ChangeRow: Sendable, Equatable {
 }
 
 public struct ChangeResult: Sendable, Equatable {
+    /// The change as it is handed over: whole pesos.
     public let changeCents: Int
     /// What the customer is still missing. A short payment never becomes a negative change.
     public let shortfallCents: Int
     public let rows: [ChangeRow]
-    /// Centavos below the smallest coin, so 0...4: change that cannot be handed out.
-    public let remainderCents: Int
+    /// How far the rounding moved the change from the exact arithmetic difference: negative
+    /// when less comes back, positive when more does. Zero when the change was already whole.
+    public let roundingCents: Int
 
-    public init(changeCents: Int, shortfallCents: Int, rows: [ChangeRow], remainderCents: Int) {
+    public init(changeCents: Int, shortfallCents: Int, rows: [ChangeRow], roundingCents: Int) {
         self.changeCents = changeCents
         self.shortfallCents = shortfallCents
         self.rows = rows
-        self.remainderCents = remainderCents
+        self.roundingCents = roundingCents
     }
 
-    public static let none = ChangeResult(changeCents: 0, shortfallCents: 0, rows: [], remainderCents: 0)
+    public static let none = ChangeResult(changeCents: 0, shortfallCents: 0, rows: [], roundingCents: 0)
+
+    /// The difference the arithmetic gives before rounding: what the customer is owed exactly.
+    public var exactChangeCents: Int { changeCents - roundingCents }
 }
 
 /// Greedy breakdown of the change. The Mexican ladder is canonical, so greed also hands
-/// back the fewest pieces.
+/// back the fewest pieces. The change is rounded to the nearest peso first: a cashier hands
+/// over whole pesos, never a fraction of one. A short payment is left exact, because asking
+/// for less than the total owes would lose money.
 public func computeChange(
     totalCents: Int,
     receivedCents: Int,
@@ -76,10 +83,11 @@ public func computeChange(
 
     let difference = receivedCents - totalCents
     if difference < 0 {
-        return ChangeResult(changeCents: 0, shortfallCents: -difference, rows: [], remainderCents: 0)
+        return ChangeResult(changeCents: 0, shortfallCents: -difference, rows: [], roundingCents: 0)
     }
 
-    var remaining = difference
+    let rounded = Money.roundToNearestPeso(difference)
+    var remaining = rounded
     var rows: [ChangeRow] = []
     for denomination in denominations {
         guard denomination.cents > 0, remaining >= denomination.cents else { continue }
@@ -89,10 +97,10 @@ public func computeChange(
     }
 
     return ChangeResult(
-        changeCents: difference,
+        changeCents: rounded,
         shortfallCents: 0,
         rows: rows,
-        remainderCents: remaining
+        roundingCents: rounded - difference
     )
 }
 

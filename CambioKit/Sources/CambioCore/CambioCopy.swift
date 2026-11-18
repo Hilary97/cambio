@@ -38,7 +38,6 @@ public enum CambioCopy {
     public static let handedChange = "VUELTO ENTREGADO"
     public static let newOperation = "Nueva operación"
     public static let quickCash = "MONTOS RÁPIDOS"
-    public static let addBills = "SUMAR BILLETES"
     public static let exactCash = "Exacto"
     public static let charge = "Cobrar"
     public static let undo = "Deshacer"
@@ -79,13 +78,9 @@ public enum CambioCopy {
         "Cobradas \(settled) de \(count)"
     }
 
-    public static func remainderNote(_ cents: Int) -> String {
-        "No hay moneda para \(Money.formatCents(cents)) de vuelto."
-    }
-
-    /// `+$50`, `+$100`: the peso amount without the cents that are always zero.
-    public static func addBillLabel(_ cents: Int) -> String {
-        "+" + Money.formatCents(cents).replacingOccurrences(of: ".00", with: "")
+    /// The change came back rounded, so say what it came from instead of hiding the fraction.
+    public static func roundingNote(exactCents: Int) -> String {
+        "Redondeado desde \(Money.formatCents(exactCents))."
     }
 
     public static func personShort(_ cents: Int) -> String {
@@ -109,8 +104,8 @@ public enum CambioCopy {
     /// The inline breakdown under a settled person: `$200.00 × 1 · $100.00 × 1`.
     public static func inlineBreakdown(_ change: ChangeResult) -> String {
         var pieces = change.rows.map { "\(Money.formatCents($0.cents)) × \($0.count)" }
-        if change.remainderCents > 0 {
-            pieces.append(remainderNote(change.remainderCents))
+        if change.roundingCents != 0 {
+            pieces.append(roundingNote(exactCents: change.exactChangeCents))
         }
         return pieces.joined(separator: " · ")
     }

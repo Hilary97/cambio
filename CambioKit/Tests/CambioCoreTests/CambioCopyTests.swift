@@ -78,14 +78,19 @@ struct CambioCopyTests {
         let change = computeChange(totalCents: 40_000, receivedCents: 70_000)
         #expect(CambioCopy.inlineBreakdown(change) == "$200.00 × 1 · $100.00 × 1")
     }
+
+    @Test("The inline breakdown discloses a rounded change")
+    func inlineBreakdownRounding() {
+        let change = computeChange(totalCents: 40_000, receivedCents: 70_030)
+        #expect(CambioCopy.inlineBreakdown(change)
+            == "$200.00 × 1 · $100.00 × 1 · Redondeado desde $300.30.")
+    }
     @Test("Labels compose with the amounts they describe")
     func composedLabels() {
         #expect(CambioCopy.received(forPerson: 0) == "Recibido de persona 1")
         #expect(CambioCopy.personLabel(index: 0, shareCents: 33_334) == "Persona 1 · $333.34")
         #expect(CambioCopy.tally(settled: 0, count: 3) == "Cobradas 0 de 3")
-        #expect(CambioCopy.addBillLabel(5_000) == "+$50")
-        #expect(CambioCopy.addBillLabel(50_000) == "+$500")
-        #expect(CambioCopy.remainderNote(3) == "No hay moneda para $0.03 de vuelto.")
+        #expect(CambioCopy.roundingNote(exactCents: 12_340) == "Redondeado desde $123.40.")
     }
     @Test("Pending copy counts the people still to charge")
     func pendingCopy() {

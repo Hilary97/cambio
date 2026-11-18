@@ -91,8 +91,8 @@ struct ChangePanelView: View {
                 }
                 .font(.subheadline)
             }
-            if change.remainderCents > 0 {
-                Text(CambioCopy.remainderNote(change.remainderCents))
+            if change.roundingCents != 0 {
+                Text(CambioCopy.roundingNote(exactCents: change.exactChangeCents))
                     .font(.footnote)
                     .foregroundStyle(Theme.warning)
             }

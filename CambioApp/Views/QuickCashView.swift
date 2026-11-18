@@ -1,12 +1,11 @@
 import CambioCore
 import SwiftUI
 
-/// `Exacto`, the rounds that cover the total, and the bills to add onto what was received.
+/// `Exacto` and the rounds that cover the amount, for the cash that comes in. On a split bill
+/// the amount is the person under edit's share, so the same chips charge one person at a time.
 @MainActor
 struct QuickCashView: View {
     let store: CambioStore
-
-    private static let billSteps = [5_000, 10_000, 20_000, 50_000]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -22,21 +21,11 @@ struct QuickCashView: View {
                 ChipButton(title: CambioCopy.exactCash, style: .primary) {
                     store.fillExactCash()
                 }
-                .disabled(store.totalCents == nil)
+                .disabled(store.cashCents == nil)
 
                 ForEach(store.quickCashOptions, id: \.self) { cents in
                     ChipButton(title: Money.formatCents(cents)) {
                         store.applyQuickCash(cents)
-                    }
-                }
-            }
-
-            Text(CambioCopy.addBills).sectionTitle()
-
-            HStack(spacing: 8) {
-                ForEach(Self.billSteps, id: \.self) { cents in
-                    ChipButton(title: CambioCopy.addBillLabel(cents)) {
-                        store.addCash(cents)
                     }
                 }
             }

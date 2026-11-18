@@ -25,7 +25,7 @@ struct ChangeTests {
     @Test("An exact payment has no change and no rows")
     func exactPayment() {
         let result = computeChange(totalCents: 150_000, receivedCents: 150_000)
-        #expect(result == ChangeResult(changeCents: 0, shortfallCents: 0, rows: [], remainderCents: 0))
+        #expect(result == ChangeResult(changeCents: 0, shortfallCents: 0, rows: [], roundingCents: 0))
     }
 
     @Test("Six hundred fifty pesos come back as one note of each size")
@@ -33,7 +33,7 @@ struct ChangeTests {
         let result = computeChange(totalCents: 135_000, receivedCents: 200_000)
         #expect(result.changeCents == 65_000)
         #expect(result.shortfallCents == 0)
-        #expect(result.remainderCents == 0)
+        #expect(result.roundingCents == 0)
         #expect(
             result.rows
                 == [
@@ -54,22 +54,52 @@ struct ChangeTests {
     func twentyPesoCoin() {
         let result = computeChange(totalCents: 0, receivedCents: 2_000)
         #expect(result.rows == [ChangeRow(cents: 2_000, count: 1)])
-        #expect(result.remainderCents == 0)
+        #expect(result.roundingCents == 0)
     }
 
-    @Test("The fifty centavo coin is the only piece for fifty centavos")
+    @Test("Fifty centavos of change round up to one peso coin")
     func fiftyCentavos() {
         let result = computeChange(totalCents: 100_000, receivedCents: 100_050)
-        #expect(result.changeCents == 50)
-        #expect(result.rows == [ChangeRow(cents: 50, count: 1)])
+        #expect(result.changeCents == 100)
+        #expect(result.rows == [ChangeRow(cents: 100, count: 1)])
+        #expect(result.roundingCents == 50)
+        #expect(result.exactChangeCents == 50, "the arithmetic still says fifty centavos")
     }
 
-    @Test("Change below the smallest coin becomes a remainder")
-    func remainderBelowSmallestCoin() {
+    @Test("Change below fifty centavos rounds away and says so")
+    func roundingAway() {
         let result = computeChange(totalCents: 100_000, receivedCents: 100_003)
-        #expect(result.changeCents == 3)
+        #expect(result.changeCents == 0)
         #expect(result.rows == [])
-        #expect(result.remainderCents == 3)
+        #expect(result.roundingCents == -3)
+        #expect(result.exactChangeCents == 3)
+    }
+
+    @Test("Change rounds to the nearest peso, ties away from zero")
+    func roundsToNearestPeso() {
+        #expect(computeChange(totalCents: 100_000, receivedCents: 123_440).changeCents == 23_400,
+                "$234.40 of change comes back as $234")
+        #expect(computeChange(totalCents: 100_000, receivedCents: 123_460).changeCents == 23_500,
+                "$234.60 of change comes back as $235")
+        #expect(computeChange(totalCents: 100_000, receivedCents: 100_050).changeCents == 100,
+                "exactly fifty centavos rounds up")
+        #expect(computeChange(totalCents: 100_000, receivedCents: 100_049).changeCents == 0,
+                "just under fifty centavos rounds away")
+    }
+
+    @Test("The breakdown never asks for a coin smaller than a peso")
+    func noSubPesoPieces() {
+        let result = computeChange(totalCents: 100_000, receivedCents: 123_440)
+        #expect(result.changeCents == 23_400)
+        #expect(result.rows.allSatisfy { $0.cents >= 100 }, "no fifty, twenty, ten or five centavo coin")
+        #expect(result.rows.reduce(0) { $0 + $1.cents * $1.count } == 23_400)
+    }
+
+    @Test("What the customer still owes is never rounded")
+    func shortfallIsExact() {
+        let result = computeChange(totalCents: 200_000, receivedCents: 100_030)
+        #expect(result.shortfallCents == 99_970, "asking for less than owed would lose money")
+        #expect(result.changeCents == 0)
     }
 
     @Test("A short payment reports what is missing instead of a negative change")
@@ -78,17 +108,17 @@ struct ChangeTests {
         #expect(result.changeCents == 0)
         #expect(result.shortfallCents == 60_000)
         #expect(result.rows == [])
-        #expect(result.remainderCents == 0)
+        #expect(result.roundingCents == 0)
     }
 
-    @Test("Rows plus remainder always equal the change")
+    @Test("The rows always add up to the change, and the change is whole pesos")
     func breakdownInvariant() {
-        for change in [1, 99, 100, 1_250, 3_333, 45_678, 999_999] {
+        for change in [1, 49, 50, 99, 100, 1_250, 3_333, 45_678, 999_999] {
             let result = computeChange(totalCents: 0, receivedCents: change)
             let handed = result.rows.reduce(0) { $0 + $1.cents * $1.count }
-            #expect(handed + result.remainderCents == result.changeCents, "change \(change)")
-            #expect(result.remainderCents >= 0)
-            #expect(result.remainderCents < 5)
+            #expect(handed == result.changeCents, "change \(change)")
+            #expect(result.changeCents % 100 == 0, "whole pesos only, change \(change)")
+            #expect(abs(result.roundingCents) <= 50, "rounding never strays more than half a peso")
         }
     }
 

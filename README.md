@@ -70,13 +70,16 @@ enough. The same suites run from Xcode with ⌘U.
   at it, so the system keyboard never covers the screen. Twelve digits, one decimal
   separator, two fraction digits.
 - **Breakdown.** Bills 1000/500/200/100/50/20 and coins 20/10/5/2/1/0.50/0.20/0.10/0.05,
-  greedy and descending. Change below five centavos is reported as a remainder the cashier
-  cannot hand out. A short payment is the missing amount, never a negative change.
+  greedy and descending. The change is rounded to the nearest peso first, so no coin below a
+  peso is ever handed back, and the panel says what it was rounded from. A short payment is
+  the missing amount, never a negative change, and it is never rounded.
 - **Split bill.** 1 to 50 people by a `−`/`+` stepper, no numeric field, so an invalid
   count is unreachable. The leftover centavos go to the first people: the shares always add
   up to the total. `Cobrar` locks the row, `Deshacer` reopens it, and the panel tracks
   `Cobradas n de m` plus the change handed out. Editing the total or the count invalidates
-  every capture, because each share has changed.
+  every capture, because each share has changed. `Exacto` and the quick-cash rounds act on
+  the person the keypad points at and are computed from that person's share, never from the
+  total, so each person's cash is one tap away.
 - **Pinned shell.** Status line plus the two amount cards on top, keypad at the bottom, and
   only the configuration, the people and the breakdown scroll.
 
@@ -87,6 +90,9 @@ enough. The same suites run from Xcode with ⌘U.
 - On a split bill the second pinned card shows the person the keypad is pointing at, or the
   first person still pending when the keypad points at the total. The web app always has a
   person selected in that mode.
+- The change is rounded to the nearest peso instead of reporting centavos the cashier cannot
+  hand out. The web app kept the exact fraction and warned that no such coin exists; rounding
+  answers that question instead of leaving it open.
 
 ## Money handling
 

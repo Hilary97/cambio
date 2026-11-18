@@ -84,9 +84,8 @@ public struct RootView: View {
                 splitToggle
                 if store.isSplit {
                     SplitBillView(store: store)
-                } else {
-                    QuickCashView(store: store)
                 }
+                QuickCashView(store: store)
                 ChangePanelView(store: store)
             }
             .padding(.horizontal, 12)
