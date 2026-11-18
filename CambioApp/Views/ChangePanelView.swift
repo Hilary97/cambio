@@ -26,6 +26,10 @@ struct ChangePanelView: View {
                     .clipShape(RoundedRectangle(cornerRadius: Metrics.innerRadius))
             }
             .buttonStyle(PressableStyle())
+
+            if store.lastReset != nil {
+                undoBanner
+            }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -33,6 +37,36 @@ struct ChangePanelView: View {
         .clipShape(RoundedRectangle(cornerRadius: Metrics.cardRadius))
         .overlay {
             RoundedRectangle(cornerRadius: Metrics.cardRadius).strokeBorder(Theme.cardBorder)
+        }
+    }
+
+    /// `Nueva operación` clears at once —a cashier must not wait for a confirmation— and the way
+    /// back stays visible for five seconds and then forgets itself. Any edit closes it sooner,
+    /// because undoing after starting the next sale would throw the new numbers away.
+    private var undoBanner: some View {
+        Button {
+            store.undoReset()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.uturn.backward")
+                Text(CambioCopy.operationCleared)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Theme.mutedText)
+                Spacer(minLength: 8)
+                Text(CambioCopy.undo)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.brand)
+            }
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: Metrics.touchTarget)
+            .background(Theme.disabledSurface)
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.innerRadius))
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel("\(CambioCopy.operationCleared). \(CambioCopy.undo)")
+        .task {
+            try? await Task.sleep(for: .seconds(5))
+            store.dismissResetUndo()
         }
     }
 

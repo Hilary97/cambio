@@ -434,6 +434,68 @@ struct CambioStoreTests {
         #expect(store.peopleCount == 2, "the count stays")
     }
 
+    @Test("Nueva operación keeps what it cleared for exactly one undo")
+    func resetUndoRestores() {
+        let store = CambioStore()
+        store.setTotalText("1400")
+        store.setSplit(true)
+        store.setPeopleCount(2)
+        store.setPersonText("700", at: 0)
+        store.charge(person: 0)
+
+        store.resetOperation()
+        #expect(store.totalText == "")
+        #expect(store.lastReset != nil)
+
+        store.undoReset()
+        #expect(store.totalText == "1400")
+        #expect(store.isSplit)
+        #expect(store.peopleCount == 2)
+        #expect(store.personTexts[0] == "700")
+        #expect(store.settledPeople == [0])
+        #expect(store.lastReset == nil, "the undo is good exactly once")
+
+        store.undoReset()
+        #expect(store.totalText == "1400", "a second undo changes nothing")
+    }
+
+    @Test("Typing after Nueva operación throws the undo away")
+    func resetUndoIsDiscardedByTyping() {
+        let store = CambioStore()
+        store.setTotalText("500")
+        store.resetOperation()
+
+        store.appendDigit("2")
+        #expect(store.lastReset == nil, "undoing now would throw away what was just typed")
+
+        store.undoReset()
+        #expect(store.totalText == "2", "the new operation survives")
+    }
+
+    @Test("Changing the split configuration throws the undo away too")
+    func resetUndoIsDiscardedByConfiguration() {
+        let store = CambioStore()
+        store.setTotalText("500")
+        store.resetOperation()
+
+        store.setPeopleCount(4)
+        #expect(store.lastReset == nil)
+        #expect(store.peopleCount == 4)
+    }
+
+    @Test("The undo window closes on its own")
+    func resetUndoWindowCloses() {
+        let store = CambioStore()
+        store.setTotalText("500")
+        store.resetOperation()
+
+        store.dismissResetUndo()
+        #expect(store.lastReset == nil)
+
+        store.undoReset()
+        #expect(store.totalText == "", "five seconds later the cleared operation stays cleared")
+    }
+
     @Test("Quick cash options follow the total the keypad is writing")
     func quickCashOptionsFollowTotal() {
         let store = CambioStore()

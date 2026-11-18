@@ -37,6 +37,7 @@ public enum CambioCopy {
     public static let totalFooter = "TOTAL"
     public static let handedChange = "VUELTO ENTREGADO"
     public static let newOperation = "Nueva operación"
+    public static let operationCleared = "Operación borrada"
     public static let quickCash = "MONTOS RÁPIDOS"
     public static let addBills = "SUMAR BILLETES"
     public static let exactCash = "Exacto"

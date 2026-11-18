@@ -142,6 +142,9 @@ enough. The same suites run from Xcode with ⌘U.
   so a long split keeps the result panel on screen. `Exacto` and the quick-cash rounds act on
   the person the keypad points at and are computed from that person's share, never from the
   total, so each person's cash is one tap away.
+- **Undoable clear.** `Nueva operación` clears at once and offers a five second undo in the
+  panel; typing, changing the split or charging closes the window, because undoing then would
+  throw the new sale away.
 - **Pinned shell.** The change (or the handed change, on a split bill) is the one large number
   and it never scrolls: it lives in the status line, beside the two amount cards, followed by
   one compact line with the bills to hand over. The keypad stays at the bottom; only the

@@ -9,6 +9,18 @@ public enum KeypadTarget: Hashable, Sendable {
     case person(Int)
 }
 
+/// What `Nueva operación` cleared, kept only long enough to take it back once. A struct instead of
+/// a live capture so restoring cannot share mutable state with the operation it restores.
+public struct OperationSnapshot: Equatable, Sendable {
+    public let totalText: String
+    public let receivedText: String
+    public let personTexts: [Int: String]
+    public let settledPeople: Set<Int>
+    public let target: KeypadTarget
+    public let isSplit: Bool
+    public let peopleCount: Int
+}
+
 /// The whole screen state: what was typed, who is being edited, who has paid. The views
 /// read it; only the methods here write it.
 @MainActor
@@ -21,6 +33,9 @@ public final class CambioStore {
     public private(set) var target: KeypadTarget = .total
     public private(set) var personTexts: [Int: String] = [:]
     public private(set) var settledPeople: Set<Int> = []
+    /// The operation `Nueva operación` cleared, while taking it back is still honest: one undo,
+    /// and only until the cashier touches anything. `nil` the rest of the time.
+    public private(set) var lastReset: OperationSnapshot?
 
     public init() {}
 
@@ -167,15 +182,18 @@ public final class CambioStore {
         totalText = value
         personTexts.removeAll()
         settledPeople.removeAll()
+        lastReset = nil
     }
 
     public func setReceivedText(_ value: String) {
         receivedText = value
+        lastReset = nil
     }
 
     public func setPersonText(_ value: String, at index: Int) {
         guard !isLocked(index) else { return }
         personTexts[index] = value
+        lastReset = nil
     }
 
     /// `Exacto`: the customer hands over the amount, no change at all. On a split bill that is
@@ -202,6 +220,7 @@ public final class CambioStore {
 
     public func setSplit(_ enabled: Bool) {
         guard enabled != isSplit else { return }
+        lastReset = nil
         isSplit = enabled
         if enabled, !isPersonTarget {
             target = .person(personUnderEdit)
@@ -213,6 +232,7 @@ public final class CambioStore {
     public func setPeopleCount(_ count: Int) {
         let clamped = Split.clampPeopleCount(count)
         guard clamped != peopleCount else { return }
+        lastReset = nil
         peopleCount = clamped
         personTexts.removeAll()
         settledPeople.removeAll()
@@ -225,6 +245,7 @@ public final class CambioStore {
     /// `Cobrar`: locks the row and moves the keypad to the next person still pending.
     public func charge(person index: Int) {
         guard shares.indices.contains(index), personStatus(index).change != nil else { return }
+        lastReset = nil
         settledPeople.insert(index)
         target = nextPendingPerson(after: index).map { KeypadTarget.person($0) } ?? .total
     }
@@ -238,20 +259,55 @@ public final class CambioStore {
 
     /// `Deshacer`: reopens the row and points the keypad back at it.
     public func undo(person index: Int) {
+        lastReset = nil
         settledPeople.remove(index)
         target = .person(index)
     }
 
-    /// `Nueva operación` keeps the split configuration and clears the amounts.
+    /// `Nueva operación` keeps the split configuration and clears the amounts, remembering what it
+    /// cleared so the tap can be taken back once.
     public func resetOperation() {
+        let cleared = snapshot()
         totalText = ""
         receivedText = ""
         personTexts.removeAll()
         settledPeople.removeAll()
         target = .total
+        lastReset = cleared
+    }
+
+    /// Takes back the last `Nueva operación`, once. After this, or after any edit, there is
+    /// nothing left to take back.
+    public func undoReset() {
+        guard let snapshot = lastReset else { return }
+        totalText = snapshot.totalText
+        receivedText = snapshot.receivedText
+        personTexts = snapshot.personTexts
+        settledPeople = snapshot.settledPeople
+        isSplit = snapshot.isSplit
+        peopleCount = snapshot.peopleCount
+        target = snapshot.target
+        lastReset = nil
+    }
+
+    /// Closes the undo window when its seconds run out.
+    public func dismissResetUndo() {
+        lastReset = nil
     }
 
     // MARK: - Private
+
+    private func snapshot() -> OperationSnapshot {
+        OperationSnapshot(
+            totalText: totalText,
+            receivedText: receivedText,
+            personTexts: personTexts,
+            settledPeople: settledPeople,
+            target: target,
+            isSplit: isSplit,
+            peopleCount: peopleCount
+        )
+    }
 
     private var isPersonTarget: Bool {
         if case .person = target { return true }
