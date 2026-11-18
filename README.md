@@ -25,6 +25,8 @@ CambioKit/                  Swift package: the domain, macOS-compatible, no Swif
     CambioCopy.swift        every user-facing string and derived label
   Tests/CambioCoreTests/    swift-testing suites
 odd/tasks/port-cambio-iphone.md   specs, tasks and log of this port
+tools/refresh-signing.sh    re-signs and reinstalls before the profile expires
+tools/com.hilary.cambio.refresh.plist   the daily LaunchAgent that runs it
 ```
 
 The split between `CambioKit` and `CambioApp` is on purpose: everything that can be wrong
@@ -45,6 +47,56 @@ open CambioApp.xcodeproj
 
 Select the `CambioApp` scheme and run. The target consumes `CambioKit` as a local package,
 so the first build resolves it automatically.
+
+## Keeping the app alive
+
+A free *Personal Team* issues a provisioning profile that expires **7 days** after it is
+created. When it does, the app stays on the phone but refuses to open until it is signed
+again. The certificate lasts a year; the profile is what dies.
+
+`tools/refresh-signing.sh` handles it. The subtlety it exists for: **rebuilding does not
+extend anything.** While the cached profile is still valid Xcode reuses it, so the expiry
+date never moves no matter how often you install. The script therefore drops the cached
+profile for `com.hilary.cambio`, rebuilds with `-allowProvisioningUpdates` so Apple issues a
+fresh window, installs, and relaunches.
+
+It decides on its own whether a refresh is due, with a two-day margin, and records what
+reached the *device* rather than what was built — a failed install retries the next day
+instead of looking like success. That makes running it daily both cheap and safe.
+
+Install the agent once:
+
+```bash
+cp tools/com.hilary.cambio.refresh.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.hilary.cambio.refresh.plist
+launchctl enable gui/$(id -u)/com.hilary.cambio.refresh
+```
+
+Run it by hand, or force a refresh regardless of the schedule:
+
+```bash
+tools/refresh-signing.sh            # refreshes only when due
+tools/refresh-signing.sh --force    # refreshes now
+```
+
+Status is one line of log:
+
+```bash
+tail -3 .build-device/logs/refresh.log
+cat .build-device/refresh-state     # <expiry epoch> <device UDID>
+```
+
+What it needs, and when it will not be enough:
+
+- The Mac has to be awake and on the same network as the iPhone, or the phone has to be
+  plugged in. The build needs nothing but the Mac; only the install talks to the phone, and
+  it wants the phone unlocked.
+- A free account allows three sideloaded apps and ten App IDs a week. If Apple starts
+  refusing new profiles, wait a week or delete unused profiles in the developer portal.
+- The app is signed for *development*, so it is not a substitute for a paid membership: it
+  keeps the app alive daily, it does not make it permanent.
+- Prove it works at any time by checking that the date moved: `--force` twice ten minutes
+  apart should report two expiry times ten minutes apart.
 
 ## Verify
 
