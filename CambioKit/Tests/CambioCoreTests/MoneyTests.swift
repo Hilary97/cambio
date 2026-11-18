@@ -76,6 +76,8 @@ struct MoneyTests {
         #expect(Money.roundDownToPeso(12_340) == 12_300)
         #expect(Money.roundDownToPeso(12_399) == 12_300)
         #expect(Money.roundDownToPeso(12_400) == 12_400)
+        #expect(Money.roundDownToPeso(-150) == -200, "a negative amount floors away from zero")
+        #expect(Money.roundDownToPeso(-100) == -100, "a whole peso is already round, either sign")
     }
 
     @Test("Quick cash offers only rounds strictly above the total")

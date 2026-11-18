@@ -68,6 +68,11 @@ public struct ChangeResult: Sendable, Equatable {
 
     /// The difference the arithmetic gives before rounding: what the customer is owed exactly.
     public var exactChangeCents: Int { changeCents - roundingCents }
+
+    /// Whether there is something to disclose: pieces to hand over, or a rounding that moved the
+    /// change. A change rounded down to zero has no rows left but still moved money, and both
+    /// views must agree on that.
+    public var hasDisclosure: Bool { !rows.isEmpty || roundingCents != 0 }
 }
 
 /// Greedy breakdown of the change. The Mexican ladder is canonical, so greed also hands

@@ -83,7 +83,7 @@ struct ChangePanelView: View {
                     .foregroundStyle(Theme.mutedText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let change = store.paymentStatus.change, showsBreakdown(change) {
+            if let change = store.paymentStatus.change, change.hasDisclosure {
                 breakdown(change)
                 footerTotal(change)
             }
@@ -118,12 +118,6 @@ struct ChangePanelView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Billetes y monedas a entregar")
-    }
-
-    /// A change rounded down to zero has no rows left, but it still moved money: the disclosure
-    /// must outlive the ladder, or the panel would call it an exact payment.
-    private func showsBreakdown(_ change: ChangeResult) -> Bool {
-        !change.rows.isEmpty || change.roundingCents != 0
     }
 
     private func footerTotal(_ change: ChangeResult) -> some View {

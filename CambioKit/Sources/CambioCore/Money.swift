@@ -151,11 +151,15 @@ public enum Money {
         return Int((Double(value) / Double(step)).rounded(.up)) * step
     }
 
-    /// Rounds down to the whole peso. The cashier hands over whole pesos and the cents that are
-    /// left over stay in the store, which is where the owner wants them; nothing is ever rounded
-    /// up, so the customer never receives money the arithmetic did not owe.
+    /// Rounds down to the whole peso, for any sign: the mathematical floor, never a step toward
+    /// zero. The cashier hands over whole pesos and the cents left over stay in the store, which is
+    /// where the owner wants them; nothing is ever rounded up, so nobody receives money the
+    /// arithmetic did not owe. `Swift`'s `%` follows the dividend's sign, so a negative amount
+    /// needs the borrow handled explicitly.
     public static func roundDownToPeso(_ cents: Int) -> Int {
-        cents.isMultiple(of: 100) ? cents : cents - cents % 100
+        let whole = cents / 100
+        let remaining = cents % 100
+        return (remaining < 0 ? whole - 1 : whole) * 100
     }
 
     /// Cash amounts that cover `totalCents` exactly at each round, ascending and without

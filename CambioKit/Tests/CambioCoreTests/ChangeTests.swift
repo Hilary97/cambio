@@ -121,6 +121,18 @@ struct ChangeTests {
         }
     }
 
+    @Test("A change with nothing to hand over still discloses the rounding")
+    func disclosureSurvivesAnEmptyLadder() {
+        let rounded = computeChange(totalCents: 100_000, receivedCents: 100_090)
+        #expect(rounded.rows.isEmpty)
+        #expect(rounded.hasDisclosure, "the cents went to the store, and the panel has to say so")
+
+        #expect(computeChange(totalCents: 100_000, receivedCents: 100_005).hasDisclosure)
+        #expect(!computeChange(totalCents: 100_000, receivedCents: 100_000).hasDisclosure,
+                "an exact payment has nothing to disclose")
+        #expect(computeChange(totalCents: 100_000, receivedCents: 123_400).hasDisclosure)
+    }
+
     @Test("Negative amounts return the empty result")
     func negativeAmounts() {
         #expect(computeChange(totalCents: -1, receivedCents: 100) == .none)
