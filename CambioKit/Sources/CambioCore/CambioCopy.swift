@@ -144,8 +144,48 @@ public enum CambioCopy {
         }
     }
 
-    /// What a screen reader says for an amount card: the amount, the emptiness or the error.
-    public static func spokenValue(for text: String) -> String {
+    public static let equalsKey = "Igual"
+
+    /// What a screen reader says for an operator key: the symbol alone reads as punctuation.
+    public static func operatorLabel(_ operation: Calculator.Operation) -> String {
+        switch operation {
+        case .add: return "Sumar"
+        case .subtract: return "Restar"
+        case .multiply: return "Multiplicar"
+        case .divide: return "Dividir"
+        }
+    }
+
+    // MARK: - Calculator
+
+    /// The line the total card shows while an expression is open: the left side, the operator and
+    /// the right side being typed. The left side is grouped like any other amount so a long total
+    /// stays readable; the right side is shown exactly as the keys wrote it.
+    public static func calculatorLine(_ calculator: Calculator) -> String {
+        let left = Money.groupedInput(Money.editableInput(calculator.accumulatedCents))
+        guard let operation = calculator.operation else { return left }
+        guard !calculator.operandText.isEmpty else { return "\(left) \(operation.rawValue)" }
+        return "\(left) \(operation.rawValue) \(calculator.operandText)"
+    }
+
+    /// Why an expression could not be applied. Every one of them leaves the total untouched.
+    public static func calculatorFailure(_ failure: Calculator.Failure) -> String {
+        switch failure {
+        case .divisionByZero: return calculatorDivisionByZero
+        case .negative: return calculatorNegative
+        case .tooLarge: return calculatorTooLarge
+        }
+    }
+
+    public static let calculatorDivisionByZero = "No se puede dividir entre cero."
+    public static let calculatorNegative = "El resultado no puede ser negativo."
+    public static let calculatorTooLarge = "El resultado es demasiado grande."
+
+    /// What a screen reader says for an amount card: the amount, the emptiness or the error. A
+    /// line the keypad is composing is read out exactly as it stands, because it is already text
+    /// and not an amount.
+    public static func spokenValue(for text: String, isExpression: Bool = false) -> String {
+        if isExpression { return text }
         if let cents = Money.parseAmount(text) { return Money.formatCents(cents) }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "Vacío" : invalid

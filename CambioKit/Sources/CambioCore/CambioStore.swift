@@ -36,6 +36,10 @@ public final class CambioStore {
     /// The operation `Nueva operación` cleared, while taking it back is still honest: one undo,
     /// and only until the cashier touches anything. `nil` the rest of the time.
     public private(set) var lastReset: OperationSnapshot?
+    /// The expression the operator keys are composing on the total. It lives beside `totalText`
+    /// and never inside it: the total stays a readable amount, so the payment status, the split
+    /// and the change never read half a sum.
+    public private(set) var calculator: Calculator?
 
     public init() {}
 
@@ -146,6 +150,10 @@ public final class CambioStore {
 
     public func appendDigit(_ digit: Character) {
         guard isDigit(digit) else { return }
+        if isCalculatorEditing {
+            calculator?.appendDigit(digit)
+            return
+        }
         var current = editableText()
         guard current.filter({ isDigit($0) }).count < Money.maxWholeDigits else { return }
         if let separator = current.lastIndex(where: { $0 == "." || $0 == "," }) {
@@ -173,22 +181,81 @@ public final class CambioStore {
     }
 
     public func deleteLastDigit() {
+        if isCalculatorEditing {
+            calculator?.deleteLastDigit()
+            return
+        }
         var current = editableText()
         guard !current.isEmpty else { return }
         current.removeLast()
         write(current)
     }
 
-    /// `Borrar todo` clears the field the keypad points at, not the whole operation.
+    /// `Borrar todo` clears the field the keypad points at, not the whole operation. On the total it
+    /// also closes an open expression, which is the way back out of one.
     public func clearCurrentField() {
+        if isCalculatorAvailable { calculator = nil }
         write("")
+    }
+
+    // MARK: - Calculator
+
+    /// The operators act on the total and nothing else: a split bill gives each person one share,
+    /// and the cash received is a single number the cashier reads off the bills.
+    public var isCalculatorAvailable: Bool {
+        if case .total = target { return true }
+        return false
+    }
+
+    /// What the total card shows: the live expression while one is open, the typed amount
+    /// otherwise. The field still holds a readable amount; this is only what is drawn.
+    public var totalDisplayText: String { calculatorDisplay ?? totalText }
+
+    /// The expression on screen, or why it was refused, or `nil` when no expression is open.
+    public var calculatorDisplay: String? {
+        guard let calculator else { return nil }
+        guard let failure = calculator.failure else { return CambioCopy.calculatorLine(calculator) }
+        return CambioCopy.calculatorFailure(failure)
+    }
+
+    /// `=` answers only with a right side to apply, so the key fades instead of guessing.
+    public var canResolveCalculation: Bool { calculator?.isReadyToResolve == true }
+
+    /// A green operator key: opens the expression on the first tap, and closes the previous
+    /// operation on every later one.
+    public func applyCalculatorOperation(_ operation: Calculator.Operation) {
+        guard isCalculatorAvailable, !isUnreadable(.total) else { return }
+        if calculator == nil {
+            let start = totalCents ?? 0
+            // The total is about to be replaced by its own sum, so it stops being an amount for as
+            // long as the expression is open (see `calculator`).
+            setTotalText("")
+            calculator = Calculator(accumulatedCents: start)
+        }
+        calculator?.apply(operation)
+    }
+
+    /// `=`: writes the result into the total and closes the expression. A refused expression writes
+    /// nothing and keeps its operands, so the next digit fixes it.
+    public func resolveCalculator() {
+        guard let result = calculator?.resolve() else { return }
+        calculator = nil
+        setTotalText(Money.editableInput(result))
+    }
+
+    /// An expression on the total is a total edit, so any direct write closes it: there is no state
+    /// where a stale expression and a fresh total disagree on screen.
+    private var isCalculatorEditing: Bool {
+        calculator != nil && isCalculatorAvailable
     }
 
     // MARK: - Amounts
 
-    /// Editing the total invalidates every capture: each share has changed.
+    /// Editing the total invalidates every capture: each share has changed. It also closes any
+    /// expression, because the written value and the expression can never both be the truth.
     public func setTotalText(_ value: String) {
         totalText = value
+        calculator = nil
         personTexts.removeAll()
         settledPeople.removeAll()
         lastReset = nil
@@ -281,6 +348,7 @@ public final class CambioStore {
         let cleared = snapshot()
         totalText = ""
         receivedText = ""
+        calculator = nil
         personTexts.removeAll()
         settledPeople.removeAll()
         target = .total
