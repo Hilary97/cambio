@@ -1,31 +1,41 @@
 import CambioCore
 import SwiftUI
 
-/// `Exacto` and the rounds that cover the amount, for the cash that comes in. On a split bill
-/// the amount is the person under edit's share, so the same chips charge one person at a time.
+/// `Exacto`, the two nearest rounds, and the fixed bills to add onto what was received. On a
+/// split bill the amount is the person under edit's share, so the same chips charge one person
+/// at a time; the fixed bills stay behind, because each person pays their own share and never
+/// the whole bill. One row per group: the card must leave the breakdown visible below it.
 @MainActor
 struct QuickCashView: View {
     let store: CambioStore
+
+    private static let billSteps = [5_000, 10_000, 20_000, 50_000]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(CambioCopy.quickCash).sectionTitle()
 
-            LazyVGrid(
-                columns: [
-                    GridItem(.flexible(), spacing: 8),
-                    GridItem(.flexible(), spacing: 8)
-                ],
-                spacing: 8
-            ) {
+            HStack(spacing: 8) {
                 ChipButton(title: CambioCopy.exactCash, style: .primary) {
                     store.fillExactCash()
                 }
                 .disabled(store.cashCents == nil)
 
-                ForEach(store.quickCashOptions, id: \.self) { cents in
+                ForEach(store.quickCashChips, id: \.self) { cents in
                     ChipButton(title: Money.formatCents(cents)) {
                         store.applyQuickCash(cents)
+                    }
+                }
+            }
+
+            if !store.isSplit {
+                Text(CambioCopy.addBills).sectionTitle()
+
+                HStack(spacing: 8) {
+                    ForEach(Self.billSteps, id: \.self) { cents in
+                        ChipButton(title: CambioCopy.addBillLabel(cents)) {
+                            store.addCash(cents)
+                        }
                     }
                 }
             }
@@ -54,9 +64,13 @@ struct ChipButton: View {
     let action: () -> Void
 
     @Environment(\.isEnabled) private var isEnabled
+    @State private var pressTick = 0
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            pressTick += 1
+            action()
+        } label: {
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
@@ -72,7 +86,8 @@ struct ChipButton: View {
                 }
                 .opacity(isEnabled ? 1 : 0.45)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
+        .sensoryFeedback(.impact(weight: .light), trigger: pressTick)
     }
 }
 

@@ -24,7 +24,7 @@ struct AmountCard: View {
                     Text("$")
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(Theme.mutedText)
-                    Text(text.isEmpty ? "0.00" : text)
+                    Text(text.isEmpty ? "0.00" : Money.groupedInput(text))
                         .font(.title2.weight(.heavy))
                         .monospacedDigit()
                         .foregroundStyle(text.isEmpty ? Theme.disabledText : Theme.text)

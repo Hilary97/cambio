@@ -42,6 +42,7 @@ public struct RootView: View {
                 }
                 secondAmountCard
             }
+            pinnedBreakdown
         }
         .padding(.horizontal, 12)
         .padding(.top, 6)
@@ -51,6 +52,24 @@ public struct RootView: View {
             Rectangle()
                 .fill(Theme.cardBorder)
                 .frame(height: 1)
+        }
+    }
+
+    /// What to hand over, in one pinned line: the bills themselves, not just their total, so the
+    /// breakdown never needs a scroll after a keystroke.
+    @ViewBuilder
+    private var pinnedBreakdown: some View {
+        if !store.isSplit,
+           let change = store.paymentStatus.change,
+           !change.rows.isEmpty {
+            Text(CambioCopy.inlineBreakdown(change))
+                .font(.caption.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(Theme.secondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel(CambioCopy.inlineBreakdown(change))
         }
     }
 

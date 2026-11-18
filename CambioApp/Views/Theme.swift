@@ -22,6 +22,9 @@ public enum Theme {
     public static let primaryButtonText = Color.adaptive(light: 0xF8FAFC, dark: 0xF1F5F9)
 
     public static let success = Color.adaptive(light: 0x047857, dark: 0x34D399)
+    /// Text over the confirm key: white on emerald in light mode, near-black on the bright
+    /// emerald of dark mode, so the label never washes out.
+    public static let successButtonText = Color.adaptive(light: 0xFFFFFF, dark: 0x022C22)
     public static let successSurface = Color.adaptive(light: 0xECFDF5, dark: 0x022C22)
     public static let successBorder = Color.adaptive(light: 0x6EE7B7, dark: 0x047857)
 
@@ -46,9 +49,22 @@ public enum Metrics {
     public static let innerRadius: CGFloat = 12
     public static let chipRadius: CGFloat = 10
     public static let touchTarget: CGFloat = 44
-    public static let keyHeight: CGFloat = 52
+    public static let keyHeight: CGFloat = 64
     public static let keypadMaxWidth: CGFloat = 420
     public static let heroSize: CGFloat = 46
+}
+
+/// A tap has to be seen: nothing in this app animates, so the only proof a key was pressed is
+/// the key itself. Used by every key, chip and action button.
+public struct PressableStyle: ButtonStyle {
+    public init() {}
+
+    public func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .animation(.easeOut(duration: 0.09), value: configuration.isPressed)
+    }
 }
 
 extension Color {

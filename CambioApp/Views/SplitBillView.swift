@@ -7,6 +7,9 @@ import SwiftUI
 struct SplitBillView: View {
     let store: CambioStore
 
+    /// Counts charges so the card can answer each one with a success tap.
+    @State private var chargeTick = 0
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             peopleStepper
@@ -34,6 +37,7 @@ struct SplitBillView: View {
         .overlay {
             RoundedRectangle(cornerRadius: Metrics.cardRadius).strokeBorder(Theme.cardBorder)
         }
+        .sensoryFeedback(.success, trigger: chargeTick)
     }
 
     private var peopleStepper: some View {
@@ -60,7 +64,79 @@ struct SplitBillView: View {
         }
     }
 
+    @ViewBuilder
     private func personRow(_ index: Int) -> some View {
+        if store.settledPeople.contains(index) {
+            settledPersonRow(index)
+        } else {
+            pendingPersonRow(index)
+        }
+    }
+
+    /// A charged person collapses to one compact row so the result panel stays on screen
+    /// even with many people. A pending row keeps its own rendering untouched.
+    private func settledPersonRow(_ index: Int) -> some View {
+        let share = store.shares[index]
+        let status = store.personStatus(index)
+
+        return HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(CambioCopy.personLabel(index: index, shareCents: share))
+                        .font(.subheadline.weight(.semibold))
+                        .strikethrough()
+                        .foregroundStyle(Theme.success)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Text(Money.groupedInput(personCashText(index)))
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.success)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                Text(CambioCopy.personFeedback(status: status, settled: true))
+                    .font(.footnote)
+                    .foregroundStyle(feedbackColor(status, isSettled: true))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if let change = status.change, !change.rows.isEmpty {
+                    Text(CambioCopy.inlineBreakdown(change))
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.mutedText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
+            Spacer(minLength: 8)
+            undoButton(index)
+        }
+        .padding(10)
+        .background(Theme.successSurface)
+        .clipShape(RoundedRectangle(cornerRadius: Metrics.innerRadius))
+        .overlay {
+            RoundedRectangle(cornerRadius: Metrics.innerRadius).strokeBorder(Theme.successBorder)
+        }
+    }
+
+    private func undoButton(_ index: Int) -> some View {
+        Button {
+            store.undo(person: index)
+        } label: {
+            Text(CambioCopy.undo)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(Theme.successButtonText)
+                .padding(.horizontal, 12)
+                .frame(minHeight: Metrics.touchTarget)
+                .background(Theme.success)
+                .clipShape(RoundedRectangle(cornerRadius: Metrics.chipRadius))
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel("Deshacer cobro de persona \(index + 1)")
+    }
+
+    private func pendingPersonRow(_ index: Int) -> some View {
         let share = store.shares[index]
         let status = store.personStatus(index)
         let isSettled = store.settledPeople.contains(index)
@@ -76,7 +152,7 @@ struct SplitBillView: View {
                 store.select(.person(index))
             } label: {
                 HStack(spacing: 8) {
-                    Text(personCashText(index))
+                    Text(Money.groupedInput(personCashText(index)))
                         .font(.title3.weight(.bold))
                         .monospacedDigit()
                         .foregroundStyle(store.personTexts[index] == nil ? Theme.disabledText : Theme.text)
@@ -98,7 +174,7 @@ struct SplitBillView: View {
                         )
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle())
             .disabled(isLocked)
             .accessibilityLabel("Editar recibido de persona \(index + 1)")
 
@@ -118,6 +194,7 @@ struct SplitBillView: View {
                 if isSettled {
                     store.undo(person: index)
                 } else {
+                    chargeTick += 1
                     store.charge(person: index)
                 }
             } label: {
@@ -128,7 +205,7 @@ struct SplitBillView: View {
                     .background(chargeBackground(isSettled: isSettled, status: status))
                     .clipShape(RoundedRectangle(cornerRadius: Metrics.chipRadius))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle())
             .disabled(!isSettled && status.change == nil)
         }
         .padding(12)
@@ -182,7 +259,7 @@ struct StepperButton: View {
                         .strokeBorder(Theme.cardBorder)
                 }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
         .accessibilityLabel(label)
     }
 }

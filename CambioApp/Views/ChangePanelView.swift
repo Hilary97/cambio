@@ -25,7 +25,7 @@ struct ChangePanelView: View {
                     .background(Theme.primaryButton)
                     .clipShape(RoundedRectangle(cornerRadius: Metrics.innerRadius))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableStyle())
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -43,12 +43,6 @@ struct ChangePanelView: View {
         return VStack(alignment: .leading, spacing: 6) {
             Text(presentation.headline.uppercased())
                 .sectionTitle()
-            Text(presentation.amount)
-                .font(.system(size: Metrics.heroSize, weight: .heavy))
-                .monospacedDigit()
-                .foregroundStyle(heroColor)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
             if !presentation.body.isEmpty {
                 Text(presentation.body)
                     .font(.footnote)
@@ -61,15 +55,6 @@ struct ChangePanelView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var heroColor: Color {
-        switch store.paymentStatus {
-        case .invalid: return Theme.danger
-        case .short: return Theme.brand
-        case .ready: return Theme.success
-        case .waiting: return Theme.mutedText
-        }
     }
 
     @ViewBuilder
@@ -121,12 +106,6 @@ struct ChangePanelView: View {
         return VStack(alignment: .leading, spacing: 6) {
             Text(CambioCopy.handedChange)
                 .sectionTitle()
-            Text(Money.formatCents(summary.changeCents))
-                .font(.system(size: Metrics.heroSize, weight: .heavy))
-                .monospacedDigit()
-                .foregroundStyle(Theme.success)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
             Text(
                 summary.count == 0
                     ? CambioCopy.splitPrompt

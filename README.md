@@ -119,8 +119,17 @@ enough. The same suites run from Xcode with ⌘U.
   `1.2345`, `1,,500`, `12,3456`. `formatCents` prints `$1,500.50`, always two decimals,
   sign before the symbol.
 - **Keypad only.** The amount cards are read-only buttons: tapping one points the keypad
-  at it, so the system keyboard never covers the screen. Twelve digits, one decimal
-  separator, two fraction digits.
+  at it, so the system keyboard never covers the screen. Four columns, laid out like a
+  calculator: digits on the left, the two erasing keys (`⌫` and 🗑) in the right column, `00`
+  under them so `15` becomes `1500` in one tap, and a `0` that owns the bottom row. Twelve
+  digits, two fraction digits, and no decimal separator key: a cashier types whole pesos, so
+  cents only reach a field through `Exacto` or a round when a split share has them. The bottom
+  row pairs the `0` with a green key: on a split bill it is `Cobrar` (charges the account in
+  front of you and moves to the next pending one, dimmed while the share is uncovered), and on
+  a single bill it is `Recibido`, which hands the keypad from the total to the cash.
+- **Answering keys.** Every key, chip and action button shrinks slightly while pressed and
+  the keypad gives a light tap, so a missed or doubled tap is felt instead of guessed. A
+  charge answers with a success tap.
 - **Breakdown.** Bills 1000/500/200/100/50/20 and coins 20/10/5/2/1/0.50/0.20/0.10/0.05,
   greedy and descending. The change is rounded to the nearest peso first, so no coin below a
   peso is ever handed back, and the panel says what it was rounded from. A short payment is
@@ -129,11 +138,21 @@ enough. The same suites run from Xcode with ⌘U.
   count is unreachable. The leftover centavos go to the first people: the shares always add
   up to the total. `Cobrar` locks the row, `Deshacer` reopens it, and the panel tracks
   `Cobradas n de m` plus the change handed out. Editing the total or the count invalidates
-  every capture, because each share has changed. `Exacto` and the quick-cash rounds act on
+  every capture, because each share has changed. A charged row collapses to one compact line,
+  so a long split keeps the result panel on screen. `Exacto` and the quick-cash rounds act on
   the person the keypad points at and are computed from that person's share, never from the
   total, so each person's cash is one tap away.
-- **Pinned shell.** Status line plus the two amount cards on top, keypad at the bottom, and
-  only the configuration, the people and the breakdown scroll.
+- **Pinned shell.** The change (or the handed change, on a split bill) is the one large number
+  and it never scrolls: it lives in the status line, beside the two amount cards, followed by
+  one compact line with the bills to hand over. The keypad stays at the bottom; only the
+  configuration, the people and the panel detail scroll.
+- **Short chips.** The montos card draws `Exacto` plus the two nearest rounds, one row each
+  with the fixed bills. It is a height rule, not a business rule: `Money.quickCashOptions`
+  still knows every round, the card just cannot push the breakdown off the screen.
+- **Fixed bills.** `SUMAR BILLETES` adds `+$50`, `+$100`, `+$200` or `+$500` on top of what
+  was already received, so a customer hand-counting bills never types. It is the only amount
+  in the app that is not derived from what was typed, which is why it keeps its own row and
+  stays in the simple bill: on a split bill each person pays their own share.
 
 ### Deviations from the web app
 

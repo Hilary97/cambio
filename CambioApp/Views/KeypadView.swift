@@ -1,66 +1,148 @@
 import CambioCore
 import SwiftUI
 
-/// The only writer of amounts: digits, one decimal separator, backspace and clear all.
-/// Rows are fixed at a comfortable height so the number being typed stays visible.
+/// The only writer of amounts, laid out like a calculator: four columns, the digits in the
+/// usual place, the two erasing keys in the right column and a wide `0` at the bottom. A cashier
+/// types whole pesos, so the keypad offers no decimal separator; `00` turns `15` into `1500`.
 @MainActor
 struct KeypadView: View {
     let store: CambioStore
 
-    private static let digitRows: [[String]] = [
-        ["7", "8", "9"],
-        ["4", "5", "6"],
-        ["1", "2", "3"]
+    private static let rows: [[Key]] = [
+        [.digit("7"), .digit("8"), .digit("9"), .erase],
+        [.digit("4"), .digit("5"), .digit("6"), .clear],
+        [.digit("1"), .digit("2"), .digit("3"), .doubleZero]
     ]
 
     var body: some View {
         VStack(spacing: 8) {
-            ForEach(Self.digitRows, id: \.self) { row in
+            ForEach(Array(Self.rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: 8) {
-                    ForEach(row, id: \.self) { digit in
-                        KeypadKey(title: digit) { store.appendDigit(Character(digit)) }
-                            .accessibilityLabel(digit)
+                    ForEach(row) { key in
+                        button(for: key)
                     }
                 }
             }
+            // The zero takes the left half of the bottom row, where the thumb rests; the green
+            // key takes the right half and moves the operation forward.
             HStack(spacing: 8) {
-                KeypadKey(title: ".") { store.appendDecimalSeparator() }
-                    .accessibilityLabel(CambioCopy.decimalSeparator)
-                KeypadKey(title: "0") { store.appendDigit("0") }
-                    .accessibilityLabel("0")
-                KeypadKey(title: nil, systemImage: "delete.left") { store.deleteLastDigit() }
-                    .accessibilityLabel(CambioCopy.deleteLast)
-            }
-            KeypadKey(title: CambioCopy.clearAll, font: .headline.weight(.semibold)) {
-                store.clearCurrentField()
+                button(for: .zero)
+                advanceKey
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Teclado numérico")
     }
+
+    /// The green key: on a split bill it charges the account in front of the cashier and moves to
+    /// the next one; on a single bill it hands the keypad to the cash, which is what comes next.
+    private var advanceKey: some View {
+        KeypadKey(title: advanceTitle, font: .headline.weight(.bold), emphasis: .confirm) {
+            if store.isSplit {
+                store.chargeCurrentPerson()
+            } else {
+                store.select(.received)
+            }
+        }
+        .disabled(isAdvanceDisabled)
+        .accessibilityLabel(advanceTitle)
+    }
+
+    private var advanceTitle: String {
+        store.isSplit ? CambioCopy.charge : CambioCopy.receivedKey
+    }
+
+    /// A person who has not covered their share cannot be charged, so the key says so by fading.
+    private var isAdvanceDisabled: Bool {
+        guard store.isSplit else { return false }
+        return store.personStatus(store.personUnderEdit).change == nil
+    }
+
+    @ViewBuilder
+    private func button(for key: Key) -> some View {
+        switch key {
+        case let .digit(digit):
+            KeypadKey(title: digit) { store.appendDigit(Character(digit)) }
+                .accessibilityLabel(digit)
+        case .zero:
+            KeypadKey(title: "0") { store.appendDigit("0") }
+                .accessibilityLabel("0")
+        case .doubleZero:
+            KeypadKey(title: "00") { store.appendDoubleZero() }
+                .accessibilityLabel("Doble cero")
+        case .erase:
+            KeypadKey(title: nil, systemImage: "delete.left", font: .title2.weight(.semibold)) {
+                store.deleteLastDigit()
+            }
+            .accessibilityLabel(CambioCopy.deleteLast)
+        case .clear:
+            KeypadKey(title: nil, systemImage: "trash", font: .title2.weight(.semibold)) {
+                store.clearCurrentField()
+            }
+            .accessibilityLabel(CambioCopy.clearAll)
+        }
+    }
+
+    /// One key of the four column grid, named so the layout above reads like the pad it draws.
+    enum Key: Hashable, Identifiable {
+        case digit(String)
+        case zero
+        case doubleZero
+        case erase
+        case clear
+
+        var id: String {
+            switch self {
+            case let .digit(digit): return "digit-\(digit)"
+            case .zero: return "zero"
+            case .doubleZero: return "double-zero"
+            case .erase: return "erase"
+            case .clear: return "clear"
+            }
+        }
+    }
 }
 
+/// A key answers the thumb: it shrinks a little and gives a light tap, because nothing else in
+/// this app moves and a missed or doubled key would go unnoticed.
 @MainActor
 struct KeypadKey: View {
+    enum Emphasis {
+        case plain
+        /// Emerald: the key that confirms and moves on.
+        case confirm
+    }
+
     let title: String?
     var systemImage: String?
-    var font: Font = .title2.weight(.semibold)
+    var font: Font = .title.weight(.semibold)
+    var emphasis: Emphasis = .plain
     let action: () -> Void
 
+    @State private var pressTick = 0
+    @Environment(\.isEnabled) private var isEnabled
+
     var body: some View {
-        Button(action: action) {
+        Button {
+            pressTick += 1
+            action()
+        } label: {
             label
                 .font(font)
-                .foregroundStyle(Theme.text)
+                .foregroundStyle(emphasis == .confirm ? Theme.successButtonText : Theme.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity, minHeight: Metrics.keyHeight)
-                .background(Theme.key)
+                .background(emphasis == .confirm ? Theme.success : Theme.key)
                 .clipShape(RoundedRectangle(cornerRadius: Metrics.innerRadius))
                 .overlay {
                     RoundedRectangle(cornerRadius: Metrics.innerRadius)
-                        .strokeBorder(Theme.keyBorder)
+                        .strokeBorder(emphasis == .confirm ? Theme.success : Theme.keyBorder)
                 }
+                .opacity(isEnabled ? 1 : 0.45)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
+        .sensoryFeedback(.impact(weight: .light), trigger: pressTick)
     }
 
     @ViewBuilder
