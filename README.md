@@ -138,19 +138,22 @@ enough. The same suites run from Xcode with ⌘U.
   never a negative change, and it is never rounded.
 - **Split bill.** 1 to 50 people by a `−`/`+` stepper, no numeric field, so an invalid
   count is unreachable. The leftover centavos go to the first people: the shares always add
-  up to the total. `Cobrar` locks the row, `Deshacer` reopens it, and the panel tracks
-  `Cobradas n de m` plus the change handed out. Editing the total or the count invalidates
-  every capture, because each share has changed. A charged row collapses to one compact line,
-  so a long split keeps the result panel on screen. `Exacto` and the quick-cash rounds act on
-  the person the keypad points at and are computed from that person's share, never from the
-  total, so each person's cash is one tap away.
+  up to the total. `Cobrar` locks the row, `Deshacer` reopens it, and the status line names the
+  person the keypad points at (`Vuelto · Persona 2`) with the tally under it, while the panel
+  keeps the change handed out so far. The loud number changes hands on its own, because it is
+  read from the person under edit — no counter to reset. Editing the total or the count
+  invalidates every capture, because each share has changed. A charged row collapses to one
+  compact line, so a long split keeps the result panel on screen. `Exacto` and the quick-cash
+  rounds act on the person the keypad points at and are computed from that person's share,
+  never from the total, so each person's cash is one tap away.
 - **Undoable clear.** `Nueva operación` clears at once and offers a five second undo in the
   panel; typing, changing the split or charging closes the window, because undoing then would
   throw the new sale away.
-- **Pinned shell.** The change (or the handed change, on a split bill) is the one large number
-  and it never scrolls: it lives in the status line, beside the two amount cards, followed by
-  one compact line with the bills to hand over. The keypad stays at the bottom; only the
-  configuration, the people and the panel detail scroll.
+- **Pinned shell.** The one large number never scrolls: it lives in the status line, beside the
+  two amount cards, followed by one compact line with the bills to hand over. On a split bill
+  that number is the change of the person under edit, and once everyone is charged it becomes
+  `VUELTO ENTREGADO` with the change that left the drawer. The keypad stays at the bottom; only
+  the configuration, the people and the panel detail scroll.
 - **Short chips.** The montos card draws `Exacto` plus the two nearest rounds, one row each
   with the fixed bills. It is a height rule, not a business rule: `Money.quickCashOptions`
   still knows every round, the card just cannot push the breakdown off the screen.

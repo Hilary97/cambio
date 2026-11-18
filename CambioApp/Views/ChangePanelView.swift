@@ -136,18 +136,18 @@ struct ChangePanelView: View {
     // MARK: - Split bill
 
     private var splitPanel: some View {
-        let summary = store.splitSummary
+        let presentation = CambioCopy.splitPanel(summary: store.splitSummary)
         return VStack(alignment: .leading, spacing: 6) {
-            Text(CambioCopy.handedChange)
+            Text(presentation.headline.uppercased())
                 .sectionTitle()
-            Text(
-                summary.count == 0
-                    ? CambioCopy.splitPrompt
-                    : CambioCopy.pendingCopy(count: summary.count, settled: summary.settledCount)
-            )
-            .font(.footnote)
-            .foregroundStyle(Theme.mutedText)
-            .fixedSize(horizontal: false, vertical: true)
+            Text(presentation.amount)
+                .font(.title3.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(Theme.text)
+            Text(presentation.body)
+                .font(.footnote)
+                .foregroundStyle(Theme.mutedText)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
