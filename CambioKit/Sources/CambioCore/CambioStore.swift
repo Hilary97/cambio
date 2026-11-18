@@ -242,12 +242,14 @@ public final class CambioStore {
     public func incrementPeople() { setPeopleCount(peopleCount + 1) }
     public func decrementPeople() { setPeopleCount(peopleCount - 1) }
 
-    /// `Cobrar`: locks the row and moves the keypad to the next person still pending.
+    /// `Cobrar`: locks the row and hands the keypad to the next account still pending. Charging
+    /// out of order must never drop the keypad on the total, because a digit typed there calls
+    /// `setTotalText`, which clears every row that was just charged; it wraps to the first pending
+    /// row instead, and stays on the charged one when nobody is left.
     public func charge(person index: Int) {
         guard shares.indices.contains(index), personStatus(index).change != nil else { return }
-        lastReset = nil
         settledPeople.insert(index)
-        target = nextPendingPerson(after: index).map { KeypadTarget.person($0) } ?? .total
+        target = nextPendingTarget(after: index) ?? .person(index)
     }
 
     /// The green key under the keypad charges the account the cashier is looking at: the person
@@ -314,8 +316,14 @@ public final class CambioStore {
         return false
     }
 
-    private func nextPendingPerson(after index: Int) -> Int? {
-        shares.indices.first { $0 > index && !settledPeople.contains($0) }
+    /// The row the keypad should point at after a charge: the next one ahead, else the first one
+    /// still pending anywhere, because charge order is not row order.
+    private func nextPendingTarget(after index: Int) -> KeypadTarget? {
+        let ahead = shares.indices.first { $0 > index && !settledPeople.contains($0) }
+        guard let pending = ahead ?? shares.indices.first(where: { !settledPeople.contains($0) }) else {
+            return nil
+        }
+        return .person(pending)
     }
 
     private func editableText() -> String {

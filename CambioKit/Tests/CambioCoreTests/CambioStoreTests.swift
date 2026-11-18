@@ -284,6 +284,39 @@ struct CambioStoreTests {
         #expect(store.settledPeople.isEmpty, "a short person is not charged")
     }
 
+    @Test("Charging out of order hands the keypad to the pending account, never to the total")
+    func chargingOutOfOrderWraps() {
+        let store = CambioStore()
+        store.setTotalText("1400")
+        store.setSplit(true)
+        store.setPeopleCount(2)
+        store.setPersonText("800", at: 1)
+
+        store.charge(person: 1)
+        #expect(store.target == .person(0), "person 1 is charged, person 0 is still pending")
+
+        store.appendDigit("7")
+        #expect(store.personTexts[0] == "7")
+        #expect(store.settledPeople == [1], "typing must not clear the row that was just charged")
+        #expect(store.totalText == "1400", "the total was not being edited")
+    }
+
+    @Test("Charging the last pending account leaves the keypad off the total")
+    func chargingLastPendingStaysPut() {
+        let store = CambioStore()
+        store.setTotalText("500")
+        store.setSplit(true)
+        store.setPeopleCount(1)
+        store.setPersonText("500", at: 0)
+
+        store.charge(person: 0)
+        #expect(store.target == .person(0), "nobody is pending, so the keypad stays on the row")
+
+        store.appendDigit("9")
+        #expect(store.totalText == "500", "a digit must never land in the total")
+        #expect(store.settledPeople == [0])
+    }
+
     @Test("Editing the total invalidates every capture")
     func totalEditInvalidates() {
         let store = CambioStore()
@@ -328,7 +361,7 @@ struct CambioStoreTests {
 
         store.charge(person: 1)
         #expect(store.settledPeople == [0, 1])
-        #expect(store.target == .total, "no pending person is left")
+        #expect(store.target == .person(1), "nobody is pending, and the total is never the fallback")
         #expect(store.splitSummary.settledCount == 2)
     }
 
