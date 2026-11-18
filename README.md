@@ -122,7 +122,8 @@ enough. The same suites run from Xcode with ⌘U.
   at it, so the system keyboard never covers the screen. Four columns, laid out like a
   calculator: digits on the left, the two erasing keys (`⌫` and 🗑) in the right column, `00`
   under them so `15` becomes `1500` in one tap, and a `0` that owns the bottom row. Twelve
-  digits, two fraction digits, and no decimal separator key: a cashier types whole pesos, so
+  digits, two fraction digits, and a backspace that repeats while held (~11 digits a second)
+  so a long amount never costs a tap per digit; and no decimal separator key: a cashier types whole pesos, so
   cents only reach a field through `Exacto` or a round when a split share has them. The bottom
   row pairs the `0` with a green key: on a split bill it is `Cobrar` (charges the account in
   front of you and moves to the next pending one, dimmed while the share is uncovered), and on

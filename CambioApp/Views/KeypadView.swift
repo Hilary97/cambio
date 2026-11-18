@@ -71,10 +71,7 @@ struct KeypadView: View {
             KeypadKey(title: "00") { store.appendDoubleZero() }
                 .accessibilityLabel("Doble cero")
         case .erase:
-            KeypadKey(title: nil, systemImage: "delete.left", font: .title2.weight(.semibold)) {
-                store.deleteLastDigit()
-            }
-            .accessibilityLabel(CambioCopy.deleteLast)
+            RepeatEraseKey(label: CambioCopy.deleteLast) { store.deleteLastDigit() }
         case .clear:
             KeypadKey(title: nil, systemImage: "trash", font: .title2.weight(.semibold)) {
                 store.clearCurrentField()
@@ -151,6 +148,73 @@ struct KeypadKey: View {
             Image(systemName: systemImage)
         } else {
             Text(title ?? "")
+        }
+    }
+}
+
+/// The backspace deletes one digit per tap and keeps deleting while it is held: a twelve digit
+/// amount should not cost twelve taps. The first step happens on touch-down, so a quick tap is
+/// still exactly one digit, and the haptic answers once instead of buzzing on every repeat.
+@MainActor
+private struct RepeatEraseKey: View {
+    let label: String
+    let eraseOne: () -> Void
+
+    @State private var isPressed = false
+    @State private var pressTick = 0
+    @State private var repeater: Task<Void, Never>?
+
+    var body: some View {
+        Image(systemName: "delete.left")
+            .font(.title2.weight(.semibold))
+            .foregroundStyle(Theme.text)
+            .frame(maxWidth: .infinity, minHeight: Metrics.keyHeight)
+            .background(Theme.key)
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.innerRadius))
+            .overlay {
+                RoundedRectangle(cornerRadius: Metrics.innerRadius)
+                    .strokeBorder(Theme.keyBorder)
+            }
+            .scaleEffect(isPressed ? 0.96 : 1)
+            .opacity(isPressed ? 0.75 : 1)
+            .animation(.easeOut(duration: 0.09), value: isPressed)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard !isPressed else { return }
+                        isPressed = true
+                        pressTick += 1
+                        eraseOne()
+                        startRepeating()
+                    }
+                    .onEnded { _ in
+                        isPressed = false
+                        repeater?.cancel()
+                        repeater = nil
+                    }
+            )
+            .sensoryFeedback(.impact(weight: .light), trigger: pressTick)
+            .accessibilityElement()
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { eraseOne() }
+            .onDisappear {
+                repeater?.cancel()
+                repeater = nil
+            }
+    }
+
+    /// Holds still for a moment before repeating, so a deliberate short press still means one
+    /// digit; then it erases about eleven digits a second.
+    private func startRepeating() {
+        repeater?.cancel()
+        repeater = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            while !Task.isCancelled {
+                eraseOne()
+                try? await Task.sleep(for: .milliseconds(90))
+            }
         }
     }
 }
