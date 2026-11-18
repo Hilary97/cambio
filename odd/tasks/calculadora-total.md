@@ -27,12 +27,14 @@ Rama `feat/calculadora-total`. Toca `CambioCore` (API pública) y `KeypadView`.
 
 ## Entrega
 
-734 líneas propias en 4 commits, cada uno por debajo de las ~400. El feature entero pasa ese
-umbral, así que si se quiere un PR de tamaño revisable conviene encadenar dos:
+913 líneas propias en 6 commits, cada uno por debajo de las ~400 (306 / 288 / 98 / 42 / 173 /
+20). El feature entero pasa ese umbral, así que si se quiere un PR de tamaño revisable conviene
+encadenar tres:
 
-- **PR 1** (`55e2434`, `b400da3`): el motor y el store, con sus tests. Es el pedazo con `Risk:
-  item 3`.
-- **PR 2** (`dfd753c`, `68371a3`): la tira de operadores, la tarjeta del total y los docs.
+- **PR 1** · `55e2434` · el motor de cálculo y sus tests.
+- **PR 2** · `b400da3` · la integración en el store, con la no-regresión de `received` y personas.
+- **PR 3** · `4b1a411`, `dfd753c`, `68371a3`, `20cef00` · los guards que encontró la revisión, la
+tira de operadores, la tarjeta del total y los docs.
 
 Push, PR y merge quedan a decisión del humano.
 
