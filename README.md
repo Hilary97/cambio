@@ -5,6 +5,13 @@ Mexican pesos. Enter the total to charge and the cash received; the app shows th
 and the exact notes and coins to hand back. `Dividir cuenta` splits the total into equal
 shares, one per person, with each person's own cash and change.
 
+The total can also be built out of several prices without leaving the app: `÷`, `×`, `−`,
+`+` and `=` sit above the digits and act on the total. `+` and `−` read what you type as
+pesos, `×` and `÷` read it as a number of times, everything stays in whole centavos, and a
+division rounds down so the centavos stay in the till. A result that cannot be handed over
+— a division by zero, a negative amount, an amount too long for the field — is refused
+out loud and never replaces the total.
+
 No network, no database, no analytics: the whole app is local and works offline.
 
 ## Layout
@@ -18,6 +25,7 @@ CambioApp/
 CambioKit/                  Swift package: the domain, macOS-compatible, no SwiftUI
   Sources/CambioCore/
     Money.swift             parsing, formatting, rounds, quick cash
+    Calculator.swift        the arithmetic behind the operator keys
     Change.swift            denomination ladder and greedy breakdown
     Payment.swift           one payment status for every readout
     Split.swift             people count and the exact even split
