@@ -57,6 +57,15 @@ struct CambioCopyTests {
                 == PanelPresentation(headline: "Pago justo", amount: "$0.00", body: CambioCopy.exactBody)
         )
         #expect(
+            CambioCopy.panel(status: describePayment(totalInput: "1000", receivedInput: "1000.90"))
+                == PanelPresentation(
+                    headline: "Vuelto",
+                    amount: "$0.00",
+                    body: "Los $0.90 de centavos se quedan en caja."
+                ),
+            "a change rounded down to zero is not an exact payment"
+        )
+        #expect(
             CambioCopy.panel(status: .invalid)
                 == PanelPresentation(headline: "Monto no válido", amount: "—", body: CambioCopy.invalidBody)
         )

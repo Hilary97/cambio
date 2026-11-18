@@ -61,7 +61,7 @@ public struct RootView: View {
     private var pinnedBreakdown: some View {
         if !store.isSplit,
            let change = store.paymentStatus.change,
-           !change.rows.isEmpty {
+           !change.rows.isEmpty || change.roundingCents != 0 {
             Text(CambioCopy.inlineBreakdown(change))
                 .font(.caption.weight(.medium))
                 .monospacedDigit()

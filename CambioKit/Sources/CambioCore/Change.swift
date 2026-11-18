@@ -53,8 +53,8 @@ public struct ChangeResult: Sendable, Equatable {
     /// What the customer is still missing. A short payment never becomes a negative change.
     public let shortfallCents: Int
     public let rows: [ChangeRow]
-    /// How far the rounding moved the change from the exact arithmetic difference: negative
-    /// when less comes back, positive when more does. Zero when the change was already whole.
+    /// How far the rounding moved the change from the exact arithmetic difference. Always zero or
+    /// negative, because the change only ever rounds down; the magnitude is what the store keeps.
     public let roundingCents: Int
 
     public init(changeCents: Int, shortfallCents: Int, rows: [ChangeRow], roundingCents: Int) {
@@ -71,9 +71,9 @@ public struct ChangeResult: Sendable, Equatable {
 }
 
 /// Greedy breakdown of the change. The Mexican ladder is canonical, so greed also hands
-/// back the fewest pieces. The change is rounded to the nearest peso first: a cashier hands
-/// over whole pesos, never a fraction of one. A short payment is left exact, because asking
-/// for less than the total owes would lose money.
+/// back the fewest pieces. The change is rounded *down* to the whole peso first: a cashier hands
+/// over whole pesos, never a fraction of one, and the cents left behind stay in the store. A short
+/// payment is left exact, because asking for less than the total owes would lose money.
 public func computeChange(
     totalCents: Int,
     receivedCents: Int,
@@ -86,7 +86,7 @@ public func computeChange(
         return ChangeResult(changeCents: 0, shortfallCents: -difference, rows: [], roundingCents: 0)
     }
 
-    let rounded = Money.roundToNearestPeso(difference)
+    let rounded = Money.roundDownToPeso(difference)
     var remaining = rounded
     var rows: [ChangeRow] = []
     for denomination in denominations {

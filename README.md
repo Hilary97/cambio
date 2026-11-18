@@ -132,9 +132,10 @@ enough. The same suites run from Xcode with ⌘U.
   the keypad gives a light tap, so a missed or doubled tap is felt instead of guessed. A
   charge answers with a success tap.
 - **Breakdown.** Bills 1000/500/200/100/50/20 and coins 20/10/5/2/1/0.50/0.20/0.10/0.05,
-  greedy and descending. The change is rounded to the nearest peso first, so no coin below a
-  peso is ever handed back, and the panel says what it was rounded from. A short payment is
-  the missing amount, never a negative change, and it is never rounded.
+  greedy and descending. The change is rounded *down* to the whole peso first — the cents left
+  behind stay in the store — so no coin below a peso is ever handed back, and the panel says
+  what it was rounded from and where the cents went. A short payment is the missing amount,
+  never a negative change, and it is never rounded.
 - **Split bill.** 1 to 50 people by a `−`/`+` stepper, no numeric field, so an invalid
   count is unreachable. The leftover centavos go to the first people: the shares always add
   up to the total. `Cobrar` locks the row, `Deshacer` reopens it, and the panel tracks

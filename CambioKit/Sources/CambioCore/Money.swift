@@ -151,13 +151,11 @@ public enum Money {
         return Int((Double(value) / Double(step)).rounded(.up)) * step
     }
 
-    /// Rounds to the nearest peso. The change a cashier hands over is whole pesos, so a
-    /// fraction of a peso never reaches the breakdown. Ties go away from zero, the
-    /// convention for money.
-    public static func roundToNearestPeso(_ cents: Int) -> Int {
-        let magnitude = cents.magnitude
-        let rounded = ((magnitude + 50) / 100) * 100
-        return cents < 0 ? -Int(rounded) : Int(rounded)
+    /// Rounds down to the whole peso. The cashier hands over whole pesos and the cents that are
+    /// left over stay in the store, which is where the owner wants them; nothing is ever rounded
+    /// up, so the customer never receives money the arithmetic did not owe.
+    public static func roundDownToPeso(_ cents: Int) -> Int {
+        cents.isMultiple(of: 100) ? cents : cents - cents % 100
     }
 
     /// Cash amounts that cover `totalCents` exactly at each round, ascending and without

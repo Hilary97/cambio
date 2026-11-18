@@ -87,6 +87,12 @@ public enum CambioCopy {
         "Redondeado desde \(Money.formatCents(exactCents))."
     }
 
+    /// The rounded-away cents are not lost, they stay with the business, and the cashier is the
+    /// one who has to be able to say where they went.
+    public static func roundingKeptNote(cents: Int) -> String {
+        "Los \(Money.formatCents(cents)) de centavos se quedan en caja."
+    }
+
     /// `+$50`, `+$100`: the peso amount without the cents that are always zero.
     public static func addBillLabel(_ cents: Int) -> String {
         "+" + Money.formatCents(cents).replacingOccurrences(of: ".00", with: "")
@@ -173,6 +179,13 @@ public enum CambioCopy {
                 body: shortBody
             )
         case let .ready(change):
+            if change.roundingCents != 0 {
+                return PanelPresentation(
+                    headline: CambioCopy.change,
+                    amount: Money.formatCents(change.changeCents),
+                    body: roundingKeptNote(cents: -change.roundingCents)
+                )
+            }
             if change.changeCents == 0 {
                 return PanelPresentation(headline: exact, amount: Money.formatCents(0), body: exactBody)
             }

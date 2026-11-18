@@ -66,17 +66,16 @@ struct MoneyTests {
         #expect(Money.nextMultiple(of: 135_000, step: 0) == 135_000)
     }
 
-    @Test("The change rounds to the nearest peso, half a peso going up")
-    func roundToNearestPeso() {
-        #expect(Money.roundToNearestPeso(0) == 0)
-        #expect(Money.roundToNearestPeso(49) == 0)
-        #expect(Money.roundToNearestPeso(50) == 100)
-        #expect(Money.roundToNearestPeso(149) == 100)
-        #expect(Money.roundToNearestPeso(150) == 200)
-        #expect(Money.roundToNearestPeso(12_340) == 12_300)
-        #expect(Money.roundToNearestPeso(12_360) == 12_400)
-        #expect(Money.roundToNearestPeso(100) == 100, "a whole peso is already round")
-        #expect(Money.roundToNearestPeso(-150) == -200, "ties go away from zero")
+    @Test("The change rounds down to the whole peso, and the cents stay in the store")
+    func roundDownToPeso() {
+        #expect(Money.roundDownToPeso(0) == 0)
+        #expect(Money.roundDownToPeso(49) == 0)
+        #expect(Money.roundDownToPeso(50) == 0, "half a peso never rounds up for the customer")
+        #expect(Money.roundDownToPeso(99) == 0)
+        #expect(Money.roundDownToPeso(100) == 100, "a whole peso is already round")
+        #expect(Money.roundDownToPeso(12_340) == 12_300)
+        #expect(Money.roundDownToPeso(12_399) == 12_300)
+        #expect(Money.roundDownToPeso(12_400) == 12_400)
     }
 
     @Test("Quick cash offers only rounds strictly above the total")
