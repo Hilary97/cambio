@@ -123,6 +123,13 @@ public enum Money {
         return "\(cents < 0 ? "-" : "")$\(groupedWholeDigits(magnitude / 100)).\(twoDigits(magnitude % 100))"
     }
 
+    /// The amount written the way the cashier types it: whole pesos stay plain digits (`450`) so
+    /// the keypad can keep extending the number, and an amount with centavos keeps its two
+    /// decimals (`450.50`). Never `450.00`, which would refuse every further digit.
+    public static func editableInput(_ cents: Int) -> String {
+        cents % 100 == 0 ? String(cents / 100) : toInputValue(cents)
+    }
+
     /// `1500.00`: the plain editing value, without symbol or grouping.
     public static func toInputValue(_ cents: Int) -> String {
         let magnitude = cents.magnitude
