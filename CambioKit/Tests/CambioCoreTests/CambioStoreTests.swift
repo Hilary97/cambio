@@ -15,6 +15,39 @@ struct CambioStoreTests {
         #expect(store.displayText(for: .total) == "500")
     }
 
+    @Test("A typed amount reads with its thousands grouped")
+    func groupedInput() {
+        #expect(Money.groupedInput("999") == "999")
+        #expect(Money.groupedInput("1000") == "1,000")
+        #expect(Money.groupedInput("1500") == "1,500")
+        #expect(Money.groupedInput("15000") == "15,000")
+        #expect(Money.groupedInput("1234567") == "1,234,567")
+    }
+
+    @Test("Grouping keeps the separator and the fraction as typed")
+    func groupedInputKeepsFraction() {
+        #expect(Money.groupedInput("1500.00") == "1,500.00")
+        #expect(Money.groupedInput("1500.5") == "1,500.5")
+        #expect(Money.groupedInput("1500.") == "1,500.")
+        #expect(Money.groupedInput("0.") == "0.")
+        #expect(Money.groupedInput("") == "")
+    }
+
+    @Test("Grouping leaves text it does not own alone")
+    func groupedInputLeavesForeignText() {
+        #expect(Money.groupedInput("1,234.50") == "1,234.50", "already carries its own grouping")
+        #expect(Money.groupedInput("12,5,") == "12,5,")
+        #expect(Money.groupedInput("abc") == "abc")
+    }
+
+    @Test("Grouping never changes the amount it reads as")
+    func groupedInputPreservesValue() {
+        for typed in ["1000", "1500", "15000", "1234567", "1500.00", "1500.5"] {
+            #expect(Money.parseAmount(Money.groupedInput(typed)) == Money.parseAmount(typed),
+                    "\(typed) must parse the same before and after grouping")
+        }
+    }
+
     @Test("The decimal separator on an empty field writes 0. and only once")
     func decimalSeparator() {
         let store = CambioStore()
@@ -55,6 +88,39 @@ struct CambioStoreTests {
         #expect(store.totalText == "")
     }
 
+    @Test("The 00 key writes two zeros through the same limits as two taps")
+    func doubleZero() {
+        let store = CambioStore()
+        store.setTotalText("15")
+        store.appendDoubleZero()
+        #expect(store.totalText == "1500")
+
+        store.clearCurrentField()
+        store.appendDoubleZero()
+        #expect(store.totalText == "00", "two taps on an empty field write two zeros")
+
+        store.setTotalText("1.5")
+        store.appendDoubleZero()
+        #expect(store.totalText == "1.50", "the fraction stops at two digits")
+
+        store.setTotalText("123456789012")
+        store.appendDoubleZero()
+        #expect(store.totalText == "123456789012", "twelve digits are still the most")
+    }
+
+    @Test("The 00 key cannot write into a charged row")
+    func doubleZeroOnLockedRow() {
+        let store = CambioStore()
+        store.setTotalText("1400")
+        store.setSplit(true)
+        store.setPeopleCount(2)
+        store.setPersonText("700", at: 0)
+        store.charge(person: 0)
+
+        store.appendDoubleZero()
+        #expect(store.personTexts[0] == "700", "a charged row keeps its amount")
+    }
+
     @Test("Tapping another card moves the keypad without touching the value")
     func retargeting() {
         let store = CambioStore()
@@ -91,6 +157,47 @@ struct CambioStoreTests {
         #expect(store.receivedText == "1400.00")
         store.applyQuickCash(200_000)
         #expect(store.receivedText == "2000.00", "the round replaces, it does not add")
+    }
+
+    @Test("The fixed bills add onto the cash received")
+    func fixedBillsAdd() {
+        let store = CambioStore()
+        store.addCash(50_000)
+        #expect(store.receivedText == "500.00")
+        store.addCash(50_000)
+        #expect(store.receivedText == "1000.00", "a fixed bill adds, it does not replace")
+        #expect(store.target == .received, "the keypad lands on the cash it just grew")
+
+        store.setReceivedText("abc")
+        store.addCash(50_000)
+        #expect(store.receivedText == "500.00", "unreadable text is dropped, not added to")
+    }
+
+    @Test("A fixed bill never writes a person's share, only the cash received")
+    func fixedBillsIgnoreSplit() {
+        let store = CambioStore()
+        store.setTotalText("1400")
+        store.setSplit(true)
+        store.setPeopleCount(2)
+
+        store.addCash(50_000)
+        #expect(store.personTexts[0] == nil, "each person pays their own share")
+        #expect(store.receivedText == "500.00")
+    }
+
+    @Test("The montos card shows the two nearest rounds, so the breakdown stays on screen")
+    func quickCashChipsAreTheTwoNearest() {
+        let store = CambioStore()
+        store.setTotalText("1350")
+        #expect(store.quickCashOptions == [140_000, 150_000, 200_000], "the domain still knows every round")
+        #expect(store.quickCashChips == [140_000, 150_000])
+        #expect(store.quickCashChips == Array(store.quickCashOptions.prefix(2)))
+
+        store.setTotalText("800")
+        #expect(store.quickCashChips == [100_000], "one round is one chip")
+
+        store.setTotalText("")
+        #expect(store.quickCashChips.isEmpty)
     }
 
     @Test("On a split bill the quick cash rounds follow the person's share, not the total")
@@ -142,6 +249,39 @@ struct CambioStoreTests {
         store.applyQuickCash(100_000)
         #expect(store.personTexts[0] == "700.00", "the charged row is not touched")
         #expect(store.personTexts[1] == "1000.00")
+    }
+
+    @Test("Cobrar from the keypad charges the person under edit and moves on")
+    func chargeCurrentPerson() {
+        let store = CambioStore()
+        store.setTotalText("1400")
+        store.setSplit(true)
+        store.setPeopleCount(2)
+        store.setPersonText("700", at: 0)
+
+        store.chargeCurrentPerson()
+        #expect(store.settledPeople == [0])
+        #expect(store.target == .person(1), "the keypad lands on the next account")
+
+        store.setPersonText("750", at: 1)
+        store.chargeCurrentPerson()
+        #expect(store.settledPeople == [0, 1])
+        #expect(store.splitSummary.settledCount == 2)
+    }
+
+    @Test("Cobrar from the keypad refuses a person who has not covered the share")
+    func chargeCurrentPersonNeedsCoverage() {
+        let store = CambioStore()
+        store.setTotalText("1400")
+        store.setSplit(true)
+        store.setPeopleCount(2)
+
+        store.chargeCurrentPerson()
+        #expect(store.settledPeople.isEmpty, "nobody is marked paid without cash")
+
+        store.setPersonText("500", at: 0)
+        store.chargeCurrentPerson()
+        #expect(store.settledPeople.isEmpty, "a short person is not charged")
     }
 
     @Test("Editing the total invalidates every capture")

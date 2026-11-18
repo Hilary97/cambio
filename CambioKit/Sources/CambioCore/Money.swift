@@ -90,6 +90,33 @@ public enum Money {
 
     // MARK: - Formatting
 
+    /// The text the cashier sees while typing: the whole part grouped with commas every
+    /// three digits, the decimal separator and the fraction exactly as typed. Text that
+    /// already carries a `,` or whose whole part is not all digits stays untouched.
+    /// This owns what the cashier sees; `parseAmount` owns what it means, so grouping
+    /// never changes the value `parseAmount` reads from it.
+    public static func groupedInput(_ text: String) -> String {
+        guard !text.contains(",") else { return text }
+        guard let dot = text.firstIndex(of: ".") else {
+            return groupedInputWhole(text) ?? text
+        }
+        let whole = String(text[text.startIndex..<dot])
+        guard let grouped = groupedInputWhole(whole) else { return text }
+        return grouped + String(text[dot...])
+    }
+
+    /// The grouped form of an all-digit whole part, or `nil` when the text is not plain
+    /// digits or needs no grouping (three digits or fewer stay as typed).
+    private static func groupedInputWhole(_ text: String) -> String? {
+        guard isDigits(text), text.count > 3 else { return nil }
+        var result = ""
+        for (offset, digit) in text.enumerated() {
+            if offset > 0, (text.count - offset) % 3 == 0 { result.append(",") }
+            result.append(digit)
+        }
+        return result
+    }
+
     /// `$1,500.50`, always two decimals, sign before the symbol: `-$1,500.00`.
     public static func formatCents(_ cents: Int) -> String {
         let magnitude = cents.magnitude

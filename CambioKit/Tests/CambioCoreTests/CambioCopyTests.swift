@@ -91,6 +91,8 @@ struct CambioCopyTests {
         #expect(CambioCopy.personLabel(index: 0, shareCents: 33_334) == "Persona 1 · $333.34")
         #expect(CambioCopy.tally(settled: 0, count: 3) == "Cobradas 0 de 3")
         #expect(CambioCopy.roundingNote(exactCents: 12_340) == "Redondeado desde $123.40.")
+        #expect(CambioCopy.addBillLabel(5_000) == "+$50")
+        #expect(CambioCopy.addBillLabel(50_000) == "+$500")
     }
     @Test("Pending copy counts the people still to charge")
     func pendingCopy() {

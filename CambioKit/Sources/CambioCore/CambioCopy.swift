@@ -38,14 +38,17 @@ public enum CambioCopy {
     public static let handedChange = "VUELTO ENTREGADO"
     public static let newOperation = "Nueva operación"
     public static let quickCash = "MONTOS RÁPIDOS"
+    public static let addBills = "SUMAR BILLETES"
     public static let exactCash = "Exacto"
     public static let charge = "Cobrar"
+    /// The same green key on a single bill: it hands the keypad to the cash field, which is the
+    /// next thing to type.
+    public static let receivedKey = "Recibido"
     public static let undo = "Deshacer"
     public static let edit = "EDITAR"
     public static let charged = "COBRADA"
     public static let clearAll = "Borrar todo"
     public static let deleteLast = "Borrar último dígito"
-    public static let decimalSeparator = "Separador decimal"
 
     // MARK: - States
     public static let invalid = "Monto no válido"
@@ -81,6 +84,11 @@ public enum CambioCopy {
     /// The change came back rounded, so say what it came from instead of hiding the fraction.
     public static func roundingNote(exactCents: Int) -> String {
         "Redondeado desde \(Money.formatCents(exactCents))."
+    }
+
+    /// `+$50`, `+$100`: the peso amount without the cents that are always zero.
+    public static func addBillLabel(_ cents: Int) -> String {
+        "+" + Money.formatCents(cents).replacingOccurrences(of: ".00", with: "")
     }
 
     public static func personShort(_ cents: Int) -> String {

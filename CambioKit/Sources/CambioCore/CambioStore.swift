@@ -70,6 +70,13 @@ public final class CambioStore {
         cashCents.map { Money.quickCashOptions(totalCents: $0) } ?? []
     }
 
+    /// The rounds the montos card draws: the two nearest. The domain knows every round, but a
+    /// cashier taps the closest one, and the card has to stay short enough for the breakdown to
+    /// remain on screen without scrolling.
+    public var quickCashChips: [Int] {
+        Array(quickCashOptions.prefix(2))
+    }
+
     public var exactCashValue: String? {
         cashCents.map { Money.toInputValue($0) }
     }
@@ -125,6 +132,14 @@ public final class CambioStore {
         write(current)
     }
 
+    /// `00`: the two zeros that turn a typed `15` into `1500` in one tap. Each zero obeys the
+    /// same guards as a single key, so the twelve digit and two fraction limits still hold, and a
+    /// charged row still refuses both.
+    public func appendDoubleZero() {
+        appendDigit("0")
+        appendDigit("0")
+    }
+
     public func appendDecimalSeparator() {
         var current = editableText()
         guard !current.contains("."), !current.contains(",") else { return }
@@ -176,6 +191,13 @@ public final class CambioStore {
         writeCash(cents)
     }
 
+    /// `+$N`: the bills the customer hands over on top of what was already received, so they
+    /// accumulate. Unreadable text is discarded instead of added to garbage.
+    public func addCash(_ cents: Int) {
+        setReceivedText(Money.toInputValue((receivedCents ?? 0) + cents))
+        target = .received
+    }
+
     // MARK: - Split bill
 
     public func setSplit(_ enabled: Bool) {
@@ -205,6 +227,13 @@ public final class CambioStore {
         guard shares.indices.contains(index), personStatus(index).change != nil else { return }
         settledPeople.insert(index)
         target = nextPendingPerson(after: index).map { KeypadTarget.person($0) } ?? .total
+    }
+
+    /// The green key under the keypad charges the account the cashier is looking at: the person
+    /// under edit, or the first one still pending. A short person is refused, so the key can never
+    /// mark an account paid that has not handed over its share.
+    public func chargeCurrentPerson() {
+        charge(person: personUnderEdit)
     }
 
     /// `Deshacer`: reopens the row and points the keypad back at it.
