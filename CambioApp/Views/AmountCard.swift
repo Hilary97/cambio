@@ -9,6 +9,9 @@ struct AmountCard: View {
     let text: String
     let isActive: Bool
     let isInvalid: Bool
+    /// A line the keypad is composing — an expression in progress or the reason it was refused —
+    /// is not an amount: it drops the peso symbol and it is read out as it stands.
+    var isExpression: Bool = false
     let action: () -> Void
 
     var body: some View {
@@ -21,10 +24,12 @@ struct AmountCard: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text("$")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Theme.mutedText)
-                    Text(text.isEmpty ? "0.00" : Money.groupedInput(text))
+                    if !isExpression {
+                        Text("$")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(Theme.mutedText)
+                    }
+                    Text(displayText)
                         .font(.title2.weight(.heavy))
                         .monospacedDigit()
                         .foregroundStyle(text.isEmpty ? Theme.disabledText : Theme.text)
@@ -44,7 +49,14 @@ struct AmountCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
-        .accessibilityValue(CambioCopy.spokenValue(for: text))
+        .accessibilityValue(CambioCopy.spokenValue(for: text, isExpression: isExpression))
+    }
+
+    /// An expression is drawn exactly as the keypad composed it; an amount is grouped as it is
+    /// typed and falls back to `0.00` when there is nothing yet.
+    private var displayText: String {
+        if isExpression { return text }
+        return text.isEmpty ? "0.00" : Money.groupedInput(text)
     }
 
     private var borderColor: Color {

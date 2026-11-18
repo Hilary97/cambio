@@ -34,9 +34,10 @@ public struct RootView: View {
             HStack(spacing: 8) {
                 AmountCard(
                     label: CambioCopy.total,
-                    text: store.totalText,
+                    text: store.totalDisplayText,
                     isActive: store.target == .total,
-                    isInvalid: store.isUnreadable(.total)
+                    isInvalid: store.isUnreadable(.total),
+                    isExpression: store.calculatorDisplay != nil
                 ) {
                     store.select(.total)
                 }

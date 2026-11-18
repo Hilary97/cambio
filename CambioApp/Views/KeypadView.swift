@@ -4,6 +4,7 @@ import SwiftUI
 /// The only writer of amounts, laid out like a calculator: four columns, the digits in the
 /// usual place, the two erasing keys in the right column and a wide `0` at the bottom. A cashier
 /// types whole pesos, so the keypad offers no decimal separator; `00` turns `15` into `1500`.
+/// Above the grid sits the arithmetic row that composes the total out of several prices.
 @MainActor
 struct KeypadView: View {
     let store: CambioStore
@@ -14,8 +15,13 @@ struct KeypadView: View {
         [.digit("1"), .digit("2"), .digit("3"), .doubleZero]
     ]
 
+    /// Left to right, so the thinnest operation sits under the right thumb's reach: divide, times,
+    /// minus, plus. Reading order is the one a calculator has always had.
+    private static let operations: [Calculator.Operation] = [.divide, .multiply, .subtract, .add]
+
     var body: some View {
         VStack(spacing: 8) {
+            operatorRow
             ForEach(Array(Self.rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: 8) {
                     ForEach(row) { key in
@@ -32,6 +38,36 @@ struct KeypadView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Teclado numérico")
+    }
+
+    /// The arithmetic keys. They keep their place on every screen instead of coming and going, so
+    /// the digits never shift under the thumb; off the total they are simply off. `=` fades until
+    /// there is a right side to apply, the same way the green key fades for a short person.
+    private var operatorRow: some View {
+        HStack(spacing: 8) {
+            ForEach(Self.operations, id: \.rawValue) { operation in
+                KeypadKey(
+                    title: operation.rawValue,
+                    font: .title3.weight(.semibold),
+                    emphasis: .operation,
+                    height: Metrics.touchTarget + 4
+                ) {
+                    store.applyCalculatorOperation(operation)
+                }
+                .accessibilityLabel(CambioCopy.operatorLabel(operation))
+            }
+            KeypadKey(
+                title: "=",
+                font: .title3.weight(.bold),
+                emphasis: .operation,
+                height: Metrics.touchTarget + 4
+            ) {
+                store.resolveCalculator()
+            }
+            .disabled(!store.canResolveCalculation)
+            .accessibilityLabel(CambioCopy.equalsKey)
+        }
+        .disabled(!store.isCalculatorAvailable)
     }
 
     /// The green key: on a split bill it charges the account in front of the cashier and moves to
@@ -108,12 +144,15 @@ struct KeypadKey: View {
         case plain
         /// Emerald: the key that confirms and moves on.
         case confirm
+        /// Sky: an arithmetic key, in the colour of the field it writes into.
+        case operation
     }
 
     let title: String?
     var systemImage: String?
     var font: Font = .title.weight(.semibold)
     var emphasis: Emphasis = .plain
+    var height: CGFloat = Metrics.keyHeight
     let action: () -> Void
 
     @State private var pressTick = 0
@@ -126,20 +165,44 @@ struct KeypadKey: View {
         } label: {
             label
                 .font(font)
-                .foregroundStyle(emphasis == .confirm ? Theme.successButtonText : Theme.text)
+                .foregroundStyle(foreground)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .frame(maxWidth: .infinity, minHeight: Metrics.keyHeight)
-                .background(emphasis == .confirm ? Theme.success : Theme.key)
+                .frame(maxWidth: .infinity, minHeight: height)
+                .background(background)
                 .clipShape(RoundedRectangle(cornerRadius: Metrics.innerRadius))
                 .overlay {
                     RoundedRectangle(cornerRadius: Metrics.innerRadius)
-                        .strokeBorder(emphasis == .confirm ? Theme.success : Theme.keyBorder)
+                        .strokeBorder(border)
                 }
                 .opacity(isEnabled ? 1 : 0.45)
         }
         .buttonStyle(PressableStyle())
         .sensoryFeedback(.impact(weight: .light), trigger: pressTick)
+    }
+
+    private var background: Color {
+        switch emphasis {
+        case .plain: return Theme.key
+        case .confirm: return Theme.success
+        case .operation: return Theme.activeRing
+        }
+    }
+
+    private var foreground: Color {
+        switch emphasis {
+        case .plain: return Theme.text
+        case .confirm: return Theme.successButtonText
+        case .operation: return Theme.activeBorder
+        }
+    }
+
+    private var border: Color {
+        switch emphasis {
+        case .plain: return Theme.keyBorder
+        case .confirm: return Theme.success
+        case .operation: return Theme.activeBorder
+        }
     }
 
     @ViewBuilder
