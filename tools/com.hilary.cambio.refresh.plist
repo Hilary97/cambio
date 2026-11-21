@@ -12,7 +12,7 @@
 
 	<key>ProgramArguments</key>
 	<array>
-		<string>/Users/hilarionavajimenez/Downloads/app-cambio-iphone/tools/refresh-signing.sh</string>
+		<string>/Users/hilarionavajimenez/Developer/app-cambio-iphone/tools/refresh-signing.sh</string>
 	</array>
 
 	<!-- Daily. The script decides whether a refresh is due, so running often is
@@ -20,7 +20,7 @@
 	<key>StartCalendarInterval</key>
 	<dict>
 		<key>Hour</key>
-		<integer>12</integer>
+		<integer>10</integer>
 		<key>Minute</key>
 		<integer>0</integer>
 	</dict>
@@ -29,8 +29,8 @@
 	<true/>
 
 	<key>StandardOutPath</key>
-	<string>/Users/hilarionavajimenez/Downloads/app-cambio-iphone/.build-device/logs/launchd.out.log</string>
+	<string>/Users/hilarionavajimenez/Developer/app-cambio-iphone/.build-device/logs/launchd.out.log</string>
 	<key>StandardErrorPath</key>
-	<string>/Users/hilarionavajimenez/Downloads/app-cambio-iphone/.build-device/logs/launchd.err.log</string>
+	<string>/Users/hilarionavajimenez/Developer/app-cambio-iphone/.build-device/logs/launchd.err.log</string>
 </dict>
 </plist>

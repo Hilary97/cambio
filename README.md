@@ -35,6 +35,7 @@ CambioKit/                  Swift package: the domain, macOS-compatible, no Swif
 odd/tasks/port-cambio-iphone.md   specs, tasks and log of this port
 tools/refresh-signing.sh    re-signs and reinstalls before the profile expires
 tools/com.hilary.cambio.refresh.plist   the daily LaunchAgent that runs it
+tools/tests/               the suite for that script, run in a sandbox
 ```
 
 The split between `CambioKit` and `CambioApp` is on purpose: everything that can be wrong
@@ -80,6 +81,20 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.hilary.cambio.refres
 launchctl enable gui/$(id -u)/com.hilary.cambio.refresh
 ```
 
+launchd reads the plist when it loads it, so copying a changed one over the installed copy
+changes the file and nothing else. After editing the hour or the project path, reload it:
+
+```bash
+launchctl bootout gui/$(id -u)/com.hilary.cambio.refresh
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.hilary.cambio.refresh.plist
+launchctl print gui/$(id -u)/com.hilary.cambio.refresh | grep -A4 calendarinterval
+```
+
+It fires once a day at **10:00** — `StartCalendarInterval` in the plist, and the script keeps
+the same hour in `AGENT_HOUR` because that is what it uses to work out the day on which the
+early alert is due. Both have to agree. Once the job is loaded launchd keeps it across
+reboots; the state file, not the clock, is what decides whether a run has anything to do.
+
 Run it by hand, or force a refresh regardless of the schedule:
 
 ```bash
@@ -94,11 +109,61 @@ tail -3 .build-device/logs/refresh.log
 cat .build-device/refresh-state     # <expiry epoch> <device UDID>
 ```
 
+### Alerts: knowing before it breaks
+
+Most days the agent has nothing to do and stays silent. Two alerts leave it — to the Mac as a
+banner, and to the iPhone through [ntfy](https://ntfy.sh):
+
+- **The day before.** On the last run whose *next* scheduled run already lands inside the
+  refresh window, it says `mañana a las 10:00 toca re-firmar (perfil vence …)`. That is the
+  moment to have the Mac awake and the iPhone unlocked on the same network. It goes out once
+  per profile: a marker in `.build-device/notify-prep` keeps `RunAtLoad` from repeating it.
+- **As the run starts.** `empiezo a re-firmar. Instalo en unos segundos: desbloquea el iPhone`.
+  Not earlier: the install lasts four seconds and iOS locks the screen again long before a
+  "five minutes before" alert would pay off, so the only useful moment is the one the install
+  is about to use.
+- **The outcome.** `Cambio re-firmada hasta …` on success, `No se pudo re-firmar: …` with the
+  reason on failure — the one that matters, because a failed install is invisible on the phone
+  until the app refuses to open.
+
+The install is the only step that needs a human, so it retries instead of giving up: six
+attempts twenty seconds apart (`CAMBIO_INSTALL_ATTEMPTS`, `CAMBIO_INSTALL_SPACING`) give your
+reaction time a couple of minutes to land in. A run that still cannot install leaves the state
+untouched and is retried the next day.
+
+ntfy carries them because it needs nothing from macOS: one HTTP POST, no AppleEvents, no
+permission, and the message waits in the topic until the phone collects it — useful when the
+Mac does its job while you are away. Setup, once:
+
+1. Install **ntfy** (ntfy.sh) on the iPhone and subscribe to the topic you write in
+   `~/Library/Application Support/Cambio/notify.conf` (`ntfy_topic=`).
+2. Nothing else. The next due run publishes.
+
+That file is deliberately outside both git *and* the build cache: `.build-device/` is derived
+state and `rm -rf .build-device` is a normal repair step, which would silently take the topic
+with it and leave a script that can no longer reach the phone. The old location
+(`.build-device/notify.conf`) is still read as a fallback for installs that predate the move.
+The topic is a capability — whoever knows it can read *and* publish — so it never reaches a
+commit, and the log only gets a stub that never shows more than a third of it. A self-hosted
+server goes in `ntfy_server=` next to it (a bare host is upgraded to `https://`, so a topic is
+never posted in cleartext by accident); `CAMBIO_NTFY_TOPIC` and `CAMBIO_NTFY_SERVER` override
+the file for a single run, and a value that is not a topic name is refused before anything
+touches the network.
+
+The same file can hold an iMessage destination (`imessage_to=+52…`), which is only used when no
+topic is configured. It costs nothing while unset, but it is the fragile channel: a stuck
+Messages instance answers AppleEvents with nothing at all, so a send there runs under a
+watchdog (`CAMBIO_IMESSAGE_TIMEOUT`, 20s) and a hang is logged as
+`phone alert FAILED … no answer from Messages`.
+
+Notifications never change the outcome of a refresh: the log records whether the alert left,
+and the run continues either way.
+
 What it needs, and when it will not be enough:
 
 - The Mac has to be awake and on the same network as the iPhone, or the phone has to be
   plugged in. The build needs nothing but the Mac; only the install talks to the phone, and
-  it wants the phone unlocked.
+  it wants the phone unlocked — that is what the starting alert and the retries are for.
 - A free account allows three sideloaded apps and ten App IDs a week. If Apple starts
   refusing new profiles, wait a week or delete unused profiles in the developer portal.
 - The app is signed for *development*, so it is not a substitute for a paid membership: it
@@ -118,6 +183,14 @@ swift test -Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/us
 The `-plugin-path` flags are only needed when the toolchain has no Xcode: without them the
 Compiler refuses to load the `swift-testing` macros. With Xcode installed, `swift test` is
 enough. The same suites run from Xcode with ⌘U.
+
+The refresh script has its own suite. It runs in a sandbox — stub `xcodebuild`,
+`devicectl`, `security` and `osascript`, a throwaway profile folder and state — so it
+never builds for real, never installs on the phone and never deletes a real profile:
+
+```bash
+tools/tests/refresh-signing.test.sh
+```
 
 ## Behaviour carried over from the web app
 
