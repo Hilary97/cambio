@@ -99,6 +99,24 @@ done
 app="$dd/Build/Products/Release-iphoneos/CambioApp.app"
 mkdir -p "$app"
 printf 'fake profile\n' > "$app/embedded.mobileprovision"
+# The watch is a second app embedded in the phone app, with its own profile.
+if [[ "${TEST_NO_WATCH:-0}" != "1" ]]; then
+    mkdir -p "$app/Watch/CambioWatch.app"
+    printf 'fake watch profile\n' > "$app/Watch/CambioWatch.app/embedded.mobileprovision"
+fi
+# Some builds fail for a reason no rerun can fix (a vanished Xcode account), so
+# the stub reproduces the exact error text the script has to classify.
+if [[ -n "${TEST_BUILD_FAIL_TEXT:-}" ]]; then
+    printf '%s\n' "$TEST_BUILD_FAIL_TEXT" >&2
+    exit 65
+fi
+# The account cannot issue a profile without a cached one to fall back on, which
+# is exactly the live failure: the build works while a profile is on disk and
+# stops working the moment the script throws it away.
+if [[ -n "${TEST_BUILD_FAIL_WITHOUT:-}" && ! -e "${TEST_BUILD_FAIL_WITHOUT}" ]]; then
+    printf '%s\n' "${TEST_BUILD_FAIL_TEXT:-error: No Accounts: Add a new account in Accounts settings.}" >&2
+    exit 65
+fi
 printf 'BUILD\n' >> "${TEST_CAPTURE:?}"
 exit 0
 STUB
@@ -107,9 +125,16 @@ STUB
 #!/bin/bash
 # Stands in for `security cms -D -i <profile>`: prints a plist whose expiry the
 # test chose, and carries the bundle id only for this app's own profiles.
-epoch="${TEST_NEW_EXPIRY:?}"
-iso="$(/bin/date -u -r "$epoch" '+%Y-%m-%dT%H:%M:%SZ')"
 target="${!#}"
+# A profile under Watch/ belongs to the watch app, which Apple issues separately
+# and which therefore expires on its own date.
+if [[ "$target" == */Watch/* ]]; then
+    [[ "${TEST_WATCH_UNREADABLE:-0}" == "1" ]] && exit 1
+    epoch="${TEST_WATCH_EXPIRY:-${TEST_NEW_EXPIRY:?}}"
+else
+    epoch="${TEST_NEW_EXPIRY:?}"
+fi
+iso="$(/bin/date -u -r "$epoch" '+%Y-%m-%dT%H:%M:%SZ')"
 extra=""
 case "${target##*/}" in
     cambio.mobileprovision) extra="<key>Name</key><string>com.hilary.cambio</string>" ;;
@@ -175,6 +200,11 @@ run() {
     [[ -n "${TEST_INSTALL_FAIL:-}" ]] && e+=("TEST_INSTALL_FAIL=$TEST_INSTALL_FAIL")
     [[ -n "${TEST_OSA_FAIL_PHONE:-}" ]] && e+=("TEST_OSA_FAIL_PHONE=$TEST_OSA_FAIL_PHONE")
     [[ -n "${TEST_OSA_HANG:-}" ]] && e+=("TEST_OSA_HANG=$TEST_OSA_HANG")
+    [[ -n "${TEST_WATCH_EXPIRY:-}" ]] && e+=("TEST_WATCH_EXPIRY=$TEST_WATCH_EXPIRY")
+    [[ -n "${TEST_WATCH_UNREADABLE:-}" ]] && e+=("TEST_WATCH_UNREADABLE=$TEST_WATCH_UNREADABLE")
+    [[ -n "${TEST_NO_WATCH:-}" ]] && e+=("TEST_NO_WATCH=$TEST_NO_WATCH")
+    [[ -n "${TEST_BUILD_FAIL_TEXT:-}" ]] && e+=("TEST_BUILD_FAIL_TEXT=$TEST_BUILD_FAIL_TEXT")
+    [[ -n "${TEST_BUILD_FAIL_WITHOUT:-}" ]] && e+=("TEST_BUILD_FAIL_WITHOUT=$TEST_BUILD_FAIL_WITHOUT")
     [[ -n "${CAMBIO_IMESSAGE_TIMEOUT:-}" ]] && e+=("CAMBIO_IMESSAGE_TIMEOUT=$CAMBIO_IMESSAGE_TIMEOUT")
     [[ -n "${CAMBIO_NTFY_TOPIC:-}" ]] && e+=("CAMBIO_NTFY_TOPIC=$CAMBIO_NTFY_TOPIC")
     [[ -n "${CAMBIO_NTFY_SERVER:-}" ]] && e+=("CAMBIO_NTFY_SERVER=$CAMBIO_NTFY_SERVER")
@@ -194,7 +224,8 @@ reset_env() {
     unset CAMBIO_IMESSAGE_TO TEST_NEW_EXPIRY TEST_INSTALL_FAIL TEST_OSA_FAIL_PHONE \
         TEST_OSA_HANG CAMBIO_IMESSAGE_TIMEOUT CAMBIO_NTFY_TOPIC CAMBIO_NTFY_SERVER \
         TEST_CURL_FAIL TEST_INSTALL_FAIL_TIMES CAMBIO_INSTALL_ATTEMPTS CAMBIO_INSTALL_SPACING \
-        TEST_REAL_CONF_LOOKUP TEST_HOME TEST_CURL_FAIL_TOPIC
+        TEST_REAL_CONF_LOOKUP TEST_HOME TEST_CURL_FAIL_TOPIC TEST_WATCH_EXPIRY \
+        TEST_WATCH_UNREADABLE TEST_NO_WATCH TEST_BUILD_FAIL_TEXT TEST_BUILD_FAIL_WITHOUT
 }
 
 now=$(date +%s)
@@ -249,6 +280,7 @@ assert_has "$CAPTURE" "re-firmada hasta" "T3 phone text"
 assert_has "$DERIVED/logs/refresh.log" "phone alert sent to" "T3"
 assert_eq "$([[ -f "$PROFILES/other.mobileprovision" ]] && echo kept || echo gone)" "kept"
 assert_eq "$([[ -f "$PROFILES/cambio.mobileprovision" ]] && echo kept || echo gone)" "gone"
+assert_eq "$([[ -f "$DERIVED/profiles-backup/cambio.mobileprovision" ]] && echo kept || echo gone)" "kept"
 teardown; reset_env
 
 # --- T4: due, install fails: state holds, phone gets the reason -------------
@@ -497,6 +529,131 @@ CAMBIO_NTFY_SERVER="http://127.0.0.1:2586/"
 run
 assert_status "$status" 0
 assert_has "$CAPTURE" "ARG:http://127.0.0.1:2586/cambio-topic-para-el-telefono" "T21 self-hosted keeps its scheme"
+teardown; reset_env
+
+# --- T22: the watch carries its own profile; the shorter one is what counts ---
+# The watch app is embedded in the phone app but Apple signs it separately, so it
+# dies on its own date. Recording only the phone's date would leave a watch that
+# stops opening days before the script thinks anything is due.
+setup "T22 the watch profile that dies first is the date recorded"
+seed_state $(( now + 1 * day ))
+TEST_NEW_EXPIRY=$(( now + 8 * day ))
+TEST_WATCH_EXPIRY=$(( now + 6 * day ))
+run
+assert_status "$status" 0
+assert_eq "$(/bin/cat "$DERIVED/refresh-state")" "$(( now + 6 * day )) 00008140-TESTUDID"
+assert_has "$DERIVED/logs/refresh.log" "watch profile expires first" "T22 says which one decides"
+teardown; reset_env
+
+# --- T23: a healthier watch profile must not push the refresh out -------------
+setup "T23 a later watch profile leaves the phone in charge"
+seed_state $(( now + 1 * day ))
+TEST_NEW_EXPIRY=$(( now + 8 * day ))
+TEST_WATCH_EXPIRY=$(( now + 12 * day ))
+run
+assert_status "$status" 0
+assert_eq "$(/bin/cat "$DERIVED/refresh-state")" "$(( now + 8 * day )) 00008140-TESTUDID"
+teardown; reset_env
+
+# --- T24: a build with no watch content behaves exactly as it did before ------
+setup "T24 no watch app in the build changes nothing"
+seed_state $(( now + 1 * day ))
+TEST_NEW_EXPIRY=$(( now + 8 * day ))
+TEST_NO_WATCH=1
+run
+assert_status "$status" 0
+assert_eq "$(/bin/cat "$DERIVED/refresh-state")" "$(( now + 8 * day )) 00008140-TESTUDID"
+assert_lacks "$DERIVED/logs/refresh.log" "watch profile" "T24 no watch line invented"
+teardown; reset_env
+
+# --- T25: an unreadable watch profile is reported, never guessed --------------
+# Silence here is the dangerous answer: the run would claim a date it never read.
+setup "T25 an unreadable watch profile stops the refresh"
+seed_state $(( now + 1 * day ))
+TEST_NEW_EXPIRY=$(( now + 8 * day ))
+TEST_WATCH_UNREADABLE=1
+run
+assert_status "$status" 1
+assert_has "$DERIVED/logs/refresh.log" "could not read the expiry of the watch profile" "T25"
+assert_eq "$(/bin/cat "$DERIVED/refresh-state")" "$(( now + 1 * day )) 00008140-TESTUDID"
+teardown; reset_env
+
+# --- T26: an expired watch profile is a failed refresh, not a healthy one ------
+# The shortest expiry decides, so a watch profile already in the past is the day the app died.
+setup "T26 an expired watch profile stops the refresh"
+seed_state $(( now + 1 * day ))
+TEST_NEW_EXPIRY=$(( now + 8 * day ))
+TEST_WATCH_EXPIRY=$(( now - 1 * day ))
+run
+assert_status "$status" 1
+assert_has "$DERIVED/logs/refresh.log" "already expired" "T26 refuses an expired watch profile"
+assert_eq "$(/bin/cat "$DERIVED/refresh-state")" "$(( now + 1 * day )) 00008140-TESTUDID"
+teardown; reset_env
+
+# --- T27: two equal expiries record the phone's date and invent no warning ----
+setup "T27 equal expiries leave the phone in charge"
+seed_state $(( now + 1 * day ))
+TEST_NEW_EXPIRY=$(( now + 8 * day ))
+TEST_WATCH_EXPIRY=$(( now + 8 * day ))
+run
+assert_status "$status" 0
+assert_eq "$(/bin/cat "$DERIVED/refresh-state")" "$(( now + 8 * day )) 00008140-TESTUDID"
+assert_has "$DERIVED/logs/refresh.log" "the watch profile is good until" "T27 reports the watched date"
+assert_lacks "$DERIVED/logs/refresh.log" "expires first" "T27 no false 'first'"
+teardown; reset_env
+
+# --- T28: a vanished Xcode account is named, not called a build error --------
+# The live incident: the account disappeared, so -allowProvisioningUpdates could
+# not mint the 7-day profile. "The build failed" invites waiting for a rerun that
+# can never work, so the alert has to carry the one fix that does.
+setup "T28 a missing Apple ID account is called out on the phone"
+seed_state $(( now + 1 * day ))
+TEST_NEW_EXPIRY=$(( now + 8 * day ))
+TEST_BUILD_FAIL_TEXT='error: No Accounts: Add a new account in Accounts settings. (in target CambioApp)'
+CAMBIO_IMESSAGE_TO="+5215512345678"
+run
+assert_status "$status" 1
+assert_has "$DERIVED/logs/refresh.log" "no Apple ID account" "T28 names the cause"
+assert_has "$CAPTURE" "Settings > Accounts" "T28 phone carries the fix"
+assert_eq "$([[ -f "$PROFILES/cambio.mobileprovision" ]] && echo kept || echo gone)" "kept"
+assert_eq "$(/bin/cat "$DERIVED/refresh-state")" "$(( now + 1 * day )) 00008140-TESTUDID"
+teardown; reset_env
+
+# --- T30: a run that cannot sign puts back what it dropped and still deploys ---
+# The live incident: with no account, the drop left nothing to build with, so a
+# cache that still had days of life could not even be reinstalled. The profile
+# is now moved aside instead of thrown away, and returned the moment a build
+# proves Apple will not answer, so the day still ends with the app on the phone.
+setup "T30 a build that cannot get a new profile restores it and installs what works"
+seed_state $(( now + 1 * day ))
+TEST_NEW_EXPIRY=$(( now + 1 * day ))        # the cached profile, not a new one
+TEST_BUILD_FAIL_WITHOUT="$PROFILES/cambio.mobileprovision"
+CAMBIO_IMESSAGE_TO="+5215512345678"
+run
+assert_status "$status" 1                   # installed, but nothing was renewed
+assert_eq "$([[ -f "$PROFILES/cambio.mobileprovision" ]] && echo kept || echo gone)" "kept"
+assert_has "$DERIVED/logs/refresh.log" "restored 1 cached profile" "T30 the cache comes back"
+assert_has "$DERIVED/logs/refresh.log" "building again with the cached profile" "T30 it retries"
+assert_has "$DERIVED/logs/refresh.log" "(attempt 1/6)" "T30 the app still reaches the phone"
+assert_eq "$(/bin/cat "$DERIVED/refresh-state")" "$(( now + 1 * day )) 00008140-TESTUDID"
+assert_lacks "$DERIVED/logs/refresh.log" "OK: Cambio is signed until" "T30 no refresh claimed"
+assert_has "$DERIVED/logs/refresh.log" "NOT RENEWED" "T30 says the window did not move"
+assert_has "$CAPTURE" "Settings > Accounts" "T30 the phone carries the fix"
+teardown; reset_env
+
+# --- T29: a real compile error keeps the wording it had before ---------------
+# The classifier must not swallow ordinary failures: a broken build still reads
+# as a broken build, with the log path, and invents no account problem.
+setup "T29 an ordinary build failure keeps its own message"
+seed_state $(( now + 1 * day ))
+TEST_NEW_EXPIRY=$(( now + 8 * day ))
+TEST_BUILD_FAIL_TEXT='error: cannot find foo in scope'
+CAMBIO_IMESSAGE_TO="+5215512345678"
+run
+assert_status "$status" 1
+assert_has "$DERIVED/logs/refresh.log" "FAILED: the build failed (see $DERIVED/logs/refresh-build.log)" "T29 unchanged"
+assert_lacks "$DERIVED/logs/refresh.log" "Apple ID account" "T29 no invented cause"
+assert_eq "$(/bin/cat "$DERIVED/refresh-state")" "$(( now + 1 * day )) 00008140-TESTUDID"
 teardown; reset_env
 
 printf '\n%s passed, %s failed\n' "$pass" "$failed"

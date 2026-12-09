@@ -65,9 +65,15 @@ again. The certificate lasts a year; the profile is what dies.
 
 `tools/refresh-signing.sh` handles it. The subtlety it exists for: **rebuilding does not
 extend anything.** While the cached profile is still valid Xcode reuses it, so the expiry
-date never moves no matter how often you install. The script therefore drops the cached
-profile for `com.hilary.cambio`, rebuilds with `-allowProvisioningUpdates` so Apple issues a
-fresh window, installs, and relaunches.
+date never moves no matter how often you install. The script therefore moves the cached
+profile for `com.hilary.cambio` aside and rebuilds with `-allowProvisioningUpdates` so Apple
+issues a fresh window, installs, and relaunches.
+
+Moved aside, not deleted: the profile goes to `.build-device/profiles-backup/` first. When
+Apple cannot issue a new one — the usual cause is a vanished Apple ID account — the script
+puts it back, builds with it and installs anyway, so the deploy still lands and the app keeps
+working until the date it already had. It reports that as *not renewed*, exits non-zero and
+retries the next day, instead of destroying the only profile on the machine.
 
 It decides on its own whether a refresh is due, with a two-day margin, and records what
 reached the *device* rather than what was built — a failed install retries the next day
@@ -124,7 +130,10 @@ banner, and to the iPhone through [ntfy](https://ntfy.sh):
   is about to use.
 - **The outcome.** `Cambio re-firmada hasta …` on success, `No se pudo re-firmar: …` with the
   reason on failure — the one that matters, because a failed install is invisible on the phone
-  until the app refuses to open.
+  until the app refuses to open. A failure no later run can fix says which one it is: when Xcode
+  has lost the Apple ID account that issues the profile, the alert reads
+  `Xcode has no Apple ID account: add it in Xcode > Settings > Accounts` instead of a generic
+  build failure, because waiting is exactly what does not work there.
 
 The install is the only step that needs a human, so it retries instead of giving up: six
 attempts twenty seconds apart (`CAMBIO_INSTALL_ATTEMPTS`, `CAMBIO_INSTALL_SPACING`) give your

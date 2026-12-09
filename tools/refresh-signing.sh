@@ -57,6 +57,12 @@ XCODEBUILD="${CAMBIO_XCODEBUILD:-/usr/bin/xcodebuild}"
 XCRUN="${CAMBIO_XCRUN:-/usr/bin/xcrun}"
 CURL="${CAMBIO_CURL:-/usr/bin/curl}"
 PROFILE_DIR="${CAMBIO_PROFILE_DIR:-$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles}"
+# Where the dropped profiles wait while the build asks Apple for a new one. A
+# refresh is only worth its risk once a build proves Apple will answer: without
+# the cache the project cannot be built at all, so the profiles are moved aside
+# rather than deleted, and returned the moment a step fails.
+PROFILE_BACKUP="$DERIVED/profiles-backup"
+restored_profiles=0
 
 export DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -228,6 +234,67 @@ die() {
     exit 1
 }
 
+# Puts back whatever the drop moved aside and reports how many came home, so the
+# caller can tell "the cache is back, try again with it" from "there was nothing
+# to fall back on".
+restore_cached_profiles() {
+    local candidate restored=0
+    restored_profiles=0
+    [[ -d "$PROFILE_BACKUP" ]] || return 0
+    for candidate in "$PROFILE_BACKUP"/*.mobileprovision; do
+        [[ -e "$candidate" ]] || continue
+        if cp -p "$candidate" "$PROFILE_DIR/" 2>/dev/null && rm -f "$candidate"; then
+            restored=$(( restored + 1 ))
+        fi
+    done
+    restored_profiles=$restored
+    if (( restored > 0 )); then
+        log "restored $restored cached profile(s): the app stays installable until they expire"
+    fi
+    return 0
+}
+
+# Any failure past the drop has to give the cache back before it gives up: a run
+# that could not sign must never leave tomorrow with nothing to build with.
+fail() {
+    restore_cached_profiles
+    die "$*"
+}
+
+# Not every build failure is a broken build. When the Xcode account is gone the
+# rerun tomorrow and the rerun after that fail the same way, because nothing in
+# this script can add the account back — only the human can. So the failures the
+# human has to resolve by hand name themselves on the phone, instead of arriving
+# as "the build failed", which reads like a compile error and invites waiting.
+build_failure_reason() {
+    local build_log="$1"
+    if /usr/bin/grep -qF "No Accounts" "$build_log"; then
+        printf 'Xcode has no Apple ID account: add it in Xcode > Settings > Accounts, then rerun this script (waiting will not fix it)'
+        return 0
+    fi
+    if /usr/bin/grep -qF "No profiles for" "$build_log"; then
+        printf 'Apple issued no profile: check the account and the team in Xcode > Settings > Accounts, then rerun this script'
+        return 0
+    fi
+    printf 'the build failed (see %s)' "$build_log"
+}
+
+# One build attempt. At most twice per run: once after the drop, and again with
+# the restored profiles when that first one proves Apple will not answer.
+attempt_build() {
+    local target_log="$1"
+    "$XCODEBUILD" \
+        -project "$PROJECT_DIR/CambioApp.xcodeproj" \
+        -scheme CambioApp \
+        -configuration "$CONFIGURATION" \
+        -destination 'generic/platform=iOS' \
+        -derivedDataPath "$DERIVED" \
+        -allowProvisioningUpdates \
+        DEVELOPMENT_TEAM="$TEAM_ID" \
+        CODE_SIGN_STYLE=Automatic \
+        build > "$target_log" 2>&1
+}
+
 # Epoch seconds of a provisioning profile's ExpirationDate. plistlib avoids the
 # locale-dependent date parsing that `date -j -f` would need.
 profile_expiry() {
@@ -307,21 +374,23 @@ force=0
 log "--- refresh run (force=$force) ---"
 
 # --- Is a refresh due? ------------------------------------------------------
+# The previous expiry is read even under --force: it is what tells the run
+# whether the date actually moved, and a run that moved nothing is not a
+# refresh however it was started.
 now=$(date +%s)
+installed_expiry=""
+[[ -f "$STATE" ]] && installed_expiry=$(/usr/bin/awk '{print $1}' "$STATE")
 due=1
-if [[ -f "$STATE" && $force -eq 0 ]]; then
-    installed_expiry=$(/usr/bin/awk '{print $1}' "$STATE")
-    if [[ "$installed_expiry" =~ ^[0-9]+$ ]]; then
-        refresh_at=$(( installed_expiry - MARGIN_DAYS * 86400 ))
-        if (( now < refresh_at )); then
-            log "profile on the device is good until $(human "$installed_expiry"); next refresh after $(human "$refresh_at"). Nothing to do."
-            if (( refresh_at <= now + LOOKAHEAD )); then
-                prep_alert "$installed_expiry"
-            fi
-            exit 0
+if [[ $force -eq 0 && "$installed_expiry" =~ ^[0-9]+$ ]]; then
+    refresh_at=$(( installed_expiry - MARGIN_DAYS * 86400 ))
+    if (( now < refresh_at )); then
+        log "profile on the device is good until $(human "$installed_expiry"); next refresh after $(human "$refresh_at"). Nothing to do."
+        if (( refresh_at <= now + LOOKAHEAD )); then
+            prep_alert "$installed_expiry"
         fi
-        log "profile on the device expires $(human "$installed_expiry"): refresh due."
+        exit 0
     fi
+    log "profile on the device expires $(human "$installed_expiry"): refresh due."
 fi
 
 # --- Tell the phone the window is open -------------------------------------
@@ -331,13 +400,17 @@ fi
 notify "Cambio: empiezo a re-firmar. Instalo en unos segundos: desbloquea el iPhone y déjalo en la misma red."
 
 # --- Throw the cached profile away so Apple issues a new window -------------
-# Only this app's profiles: the folder also holds unrelated ones.
+# Only this app's profiles: the folder also holds unrelated ones. Each one is
+# copied into the backup folder before it leaves, because the build that
+# follows is the very thing that cannot run without it.
 dropped=0
+mkdir -p "$PROFILE_BACKUP"
+rm -f "$PROFILE_BACKUP"/*.mobileprovision 2>/dev/null
 if [[ -d "$PROFILE_DIR" ]]; then
     for candidate in "$PROFILE_DIR"/*.mobileprovision; do
         [[ -e "$candidate" ]] || continue
         if "$SECURITY" cms -D -i "$candidate" 2>/dev/null | /usr/bin/grep -q "$BUNDLE_ID"; then
-            rm -f "$candidate" && dropped=$(( dropped + 1 ))
+            cp -p "$candidate" "$PROFILE_BACKUP/" && rm -f "$candidate" && dropped=$(( dropped + 1 ))
         fi
     done
 fi
@@ -346,36 +419,71 @@ log "dropped $dropped cached profile(s) for $BUNDLE_ID"
 # --- Build a freshly signed app --------------------------------------------
 build_log="$LOG_DIR/refresh-build.log"
 log "building $CONFIGURATION for a generic iOS device"
-if ! "$XCODEBUILD" \
-        -project "$PROJECT_DIR/CambioApp.xcodeproj" \
-        -scheme CambioApp \
-        -configuration "$CONFIGURATION" \
-        -destination 'generic/platform=iOS' \
-        -derivedDataPath "$DERIVED" \
-        -allowProvisioningUpdates \
-        DEVELOPMENT_TEAM="$TEAM_ID" \
-        CODE_SIGN_STYLE=Automatic \
-        build > "$build_log" 2>&1; then
+if ! attempt_build "$build_log"; then
     tail -5 "$build_log" >> "$LOG"
-    die "the build failed (see $build_log)"
+    reason="$(build_failure_reason "$build_log")"
+    # The drop is what made this build unbuildable: without a profile on disk
+    # there is nothing to fall back on, so put them back and build again with
+    # them. A week of new window can wait for a human; the app cannot.
+    restore_cached_profiles
+    if (( restored_profiles == 0 )); then
+        die "$reason"
+    fi
+    log "building again with the cached profile: $reason"
+    if ! attempt_build "$build_log"; then
+        tail -5 "$build_log" >> "$LOG"
+        second_reason="$(build_failure_reason "$build_log")"
+        if [[ "$second_reason" != "$reason" ]]; then
+            die "$second_reason (the first attempt failed with: $reason)"
+        fi
+        die "$reason"
+    fi
 fi
 
 app="$DERIVED/Build/Products/$CONFIGURATION-iphoneos/CambioApp.app"
 profile="$app/embedded.mobileprovision"
-[[ -d "$app" ]] || die "no app at $app"
-[[ -f "$profile" ]] || die "the built app carries no provisioning profile"
+[[ -d "$app" ]] || fail "no app at $app"
+[[ -f "$profile" ]] || fail "the built app carries no provisioning profile"
 
-fresh_expiry=$(profile_expiry "$profile") || die "could not read the expiry of the new profile"
-if (( fresh_expiry <= now )); then
-    die "Apple returned a profile that is already expired ($(human "$fresh_expiry"))"
+fresh_expiry=$(profile_expiry "$profile") || fail "could not read the expiry of the new profile"
+
+# --- The watch is a second app with a second profile ------------------------
+# It rides inside the phone app, but Apple signs it on its own date, so it dies on its
+# own date. Recording only the phone's expiry would leave a watch that refuses to open
+# while the script still believes the refresh is days away, so the shortest profile is
+# the one that counts here. A build with no watch content simply has nothing to compare.
+watch_profile="$app/Watch/CambioWatch.app/embedded.mobileprovision"
+if [[ -f "$watch_profile" ]]; then
+    watch_expiry=$(profile_expiry "$watch_profile") \
+        || fail "could not read the expiry of the watch profile"
+    if (( watch_expiry < fresh_expiry )); then
+        log "the watch profile expires first ($(human "$watch_expiry")): that is the one that decides"
+        fresh_expiry=$watch_expiry
+    else
+        log "the watch profile is good until $(human "$watch_expiry")"
+    fi
 fi
-log "new profile valid until $(human "$fresh_expiry")"
+
+if (( fresh_expiry <= now )); then
+    fail "Apple returned a profile that is already expired ($(human "$fresh_expiry"))"
+fi
+log "the app is signed until $(human "$fresh_expiry")"
+
+# Extending the window is the whole point of a refresh, so the run only claims
+# one when the date actually moved. Apple hands back the profile it already
+# issued when it cannot mint a new one, and installing that is still the best
+# outcome of the day, but it is not a refresh and must not read like one.
+gained=1
+if [[ "$installed_expiry" =~ ^[0-9]+$ ]] && (( fresh_expiry <= installed_expiry )); then
+    gained=0
+    log "the profile did not move: it still expires $(human "$fresh_expiry"), the same date as before"
+fi
 
 # --- Install on the device --------------------------------------------------
 udid=$(find_device)
-[[ -n "$udid" ]] || die "no iPhone paired with this Mac"
+[[ -n "$udid" ]] || fail "no iPhone paired with this Mac"
 if ! install_on_device "$udid" "$app"; then
-    die "the install failed after $INSTALL_ATTEMPTS attempts: is the iPhone unlocked and on this Wi-Fi?"
+    fail "the install failed after $INSTALL_ATTEMPTS attempts: is the iPhone unlocked and on this Wi-Fi?"
 fi
 
 # The state records what reached the phone, so a failed install retries tomorrow
@@ -389,6 +497,15 @@ else
     log "installed, but the relaunch was refused (the app opens by hand)"
 fi
 
-log "OK: Cambio is signed until $(human "$fresh_expiry")"
-notify "Cambio re-firmada hasta $(human "$fresh_expiry"): la app vive siete días más."
-exit 0
+if (( gained )); then
+    log "OK: Cambio is signed until $(human "$fresh_expiry")"
+    notify "Cambio re-firmada hasta $(human "$fresh_expiry"): la app vive siete días más."
+    exit 0
+fi
+
+# Installed, but the window did not move. The app keeps working until the date
+# it already had, so the run fails on purpose: the next one has to try again
+# instead of believing the week is settled.
+log "NOT RENEWED: Cambio is installed and signed until $(human "$fresh_expiry"), but Apple issued no new profile; the next run retries"
+notify "Cambio: sigue firmada hasta $(human "$fresh_expiry"), pero no pude renovar. Agregá la cuenta en Xcode > Settings > Accounts y corré tools/refresh-signing.sh --force."
+exit 1
