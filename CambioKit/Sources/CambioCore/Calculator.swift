@@ -21,8 +21,9 @@ public struct Calculator: Equatable, Sendable {
     }
 
     /// The largest amount `Money.parseAmount` reads back, which is what makes every accepted
-    /// result writable into the total field.
-    public static let maxCents = 99_999_999_999_999
+    /// result writable into the total field. It is `Money`'s ceiling, not a second opinion about
+    /// it: the two limits describe the same field, so they cannot disagree.
+    public static let maxCents = Money.maxCents
 
     public private(set) var accumulatedCents: Int
     public private(set) var operation: Operation?

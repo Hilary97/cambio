@@ -4,7 +4,26 @@ import Foundation
 /// touch the arithmetic, so no rounding error can reach the counter.
 public enum Money {
     /// Longest whole part accepted by `parseAmount`, measured after dropping leading zeros.
+    ///
+    /// The 64-bit limit is a product rule: twelve digits is `$999,999,999,999.99`, far more than
+    /// any counter needs. On a 32-bit `Int` (the `arm64_32` of Apple Watch Series 4 to 8 and SE)
+    /// the same rule cannot hold, because reading an amount is `whole * 100 + fraction` and seven
+    /// digits is already `$9,999,999.99`. There the limit is the arithmetic, not the product, and
+    /// `maxCents` below derives from it so neither can drift from the other.
+    #if arch(arm64_32)
+    public static let maxWholeDigits = 7
+    #else
     public static let maxWholeDigits = 12
+    #endif
+
+    /// The largest amount the field can hold, in centavos: twelve digits on a 64-bit device is
+    /// `99_999_999_999_999`, the same ceiling `Calculator` refuses above, but derived here from
+    /// one place instead of written twice.
+    public static let maxCents: Int = {
+        var ceiling = 1
+        for _ in 0..<maxWholeDigits { ceiling *= 10 }
+        return ceiling * 100 - 1
+    }()
 
     /// Round steps offered as quick cash, in centavos: 50, 100, 200, 500 and 1000 pesos.
     public static let quickCashSteps = [5_000, 10_000, 20_000, 50_000, 100_000]
