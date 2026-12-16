@@ -22,6 +22,11 @@ CambioApp/
   Cambio.swift              @main entry point
   Views/                    SwiftUI screen and components
   Assets.xcassets/          app icon: a peso sign inside an exchange ring
+CambioWatch/                watchOS app target: the same change calculator, for the wrist
+  CambioWatchApp.swift      @main entry point
+  WatchRootView.swift       the whole screen: readout, the two amounts, keypad, Digital Crown
+  WatchKeypad.swift         4x3 keypad; the only writer of an amount
+  WatchStyle.swift          the watch palette: black canvas, no cards, no chips
 CambioKit/                  Swift package: the domain, macOS-compatible, no SwiftUI
   Sources/CambioCore/
     Money.swift             parsing, formatting, rounds, quick cash
@@ -56,6 +61,39 @@ open CambioApp.xcodeproj
 
 Select the `CambioApp` scheme and run. The target consumes `CambioKit` as a local package,
 so the first build resolves it automatically.
+
+## En el Apple Watch
+
+The watch app is not the phone screen shrunk. It is a pocket calculator: the change to hand
+over on top, `Total a cobrar` and `Efectivo recibido` in the middle, the keypad below, and the
+Digital Crown to move the amount the keypad points at by $10 a click. `Dividir cuenta` and the
+operator keys stay on the phone, which is the only place they fit.
+
+It is one watchOS target (`Watch App for iOS App`, watchOS 10 or newer) embedded in
+`CambioApp.app/Watch/`, so the phone app carries it and iOS installs it on the paired watch
+by itself:
+
+1. Install `CambioApp` on the iPhone as usual.
+2. Unlock the watch and keep it on the same network as the phone.
+3. Open the **Watch** app on the iPhone. `Cambio` shows up under the installed list, or at the
+   bottom under *Available Apps*. Install it from there.
+
+The first install is the slow one; after that the watch app rides along every time the phone
+app is installed.
+
+To work on it alone, pick the `CambioWatch` scheme and a watchOS simulator as the destination.
+
+**Money is an `Int`, and a watch `Int` can be 32 bits.** Apple Watch Series 4 to 8 and SE run
+`arm64_32`, where `Int` is 32 bits, and reading an amount is `whole * 100 + fraction`. So
+`Money.maxWholeDigits` is 12 on a phone and 7 on those watches (`$9,999,999.99`), and
+`Money.maxCents` derives from it instead of being a second literal. On 64 bits the ceiling is
+still `99_999_999_999_999`, the number it always was, so nothing on the phone changed.
+
+**The watch carries its own provisioning profile.** Apple signs the watch app separately, so
+it expires on its own date and stops opening on its own day. `tools/refresh-signing.sh`
+therefore records the **shortest** of the two expiries: whichever profile dies first is the
+one the daily job and the alerts warn about. A build with no watch content behaves exactly as
+before.
 
 ## Keeping the app alive
 
