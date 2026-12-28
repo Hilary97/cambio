@@ -277,6 +277,7 @@ assert_eq "$(/bin/cat "$DERIVED/refresh-state")" "$(( now + 8 * day )) 00008140-
 assert_has "$DERIVED/logs/refresh.log" "OK: Cambio is signed until" "T3"
 assert_has "$DERIVED/logs/refresh.log" "relaunched com.hilary.cambio" "T3"
 assert_has "$CAPTURE" "re-firmada hasta" "T3 phone text"
+assert_has "$CAPTURE" "Próxima renovación automática:" "T3 says when the script runs next"
 assert_has "$DERIVED/logs/refresh.log" "phone alert sent to" "T3"
 assert_eq "$([[ -f "$PROFILES/other.mobileprovision" ]] && echo kept || echo gone)" "kept"
 assert_eq "$([[ -f "$PROFILES/cambio.mobileprovision" ]] && echo kept || echo gone)" "gone"

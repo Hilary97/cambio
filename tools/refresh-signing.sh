@@ -37,6 +37,7 @@ MARGIN_DAYS=2
 # the last run whose *next* scheduled run already lands in the refresh window,
 # so it arrives the day before the phone is actually needed.
 AGENT_HOUR=10
+AGENT_MINUTE=0
 LOOKAHEAD=86400
 # Messages can stop answering AppleEvents (a stuck instance simply never
 # replies). Without a bound, one bad day would freeze the whole refresh run.
@@ -153,7 +154,7 @@ ntfy_send() {
     fi
     "$CURL" -fsSL --max-time "$NTFY_TIMEOUT" \
         -H "Title: Cambio" \
-        -H "Tags: bell" \
+        -H "Tags: guitar" \
         -H "Priority: high" \
         -H "Content-Type: text/plain; charset=utf-8" \
         --data-binary "$message" \
@@ -321,6 +322,16 @@ human() {
     /bin/date -r "$1" '+%Y-%m-%d %H:%M'
 }
 
+# The next daily run of the LaunchAgent at or after [epoch].
+next_run() {
+    local from="$1" day midnight run
+    day="$(/bin/date -r "$from" '+%Y-%m-%d')"
+    midnight="$(/bin/date -j -f '%Y-%m-%d %H:%M:%S' "$day 00:00:00" +%s)"
+    run=$(( midnight + AGENT_HOUR * 3600 + AGENT_MINUTE * 60 ))
+    (( run < from )) && run=$(( run + 86400 ))
+    printf '%s\n' "$run"
+}
+
 # The early alert: said the day before the refresh is due, once per profile, so
 # the phone is charged, unlocked and on the same network when the install runs.
 prep_alert() {
@@ -331,7 +342,7 @@ prep_alert() {
         return 0
     fi
     log "next scheduled run lands inside the refresh window: sending the early alert"
-    if notify "Cambio: mañana a las $(printf '%02d:00' "$AGENT_HOUR") toca re-firmar (perfil vence $(human "$expiry")). Deja la Mac despierta y el iPhone desbloqueado en la misma red."; then
+    if notify "Cambio: mañana a las $(printf '%02d:%02d' "$AGENT_HOUR" "$AGENT_MINUTE") toca re-firmar (perfil vence $(human "$expiry")). Deja la Mac despierta y el iPhone desbloqueado en la misma red."; then
         printf '%s\n' "$expiry" > "$PREP_MARK"
         log "early alert sent"
     else
@@ -499,7 +510,7 @@ fi
 
 if (( gained )); then
     log "OK: Cambio is signed until $(human "$fresh_expiry")"
-    notify "Cambio re-firmada hasta $(human "$fresh_expiry"): la app vive siete días más."
+    notify "Cambio re-firmada hasta $(human "$fresh_expiry"): la app vive siete días más. Próxima renovación automática: $(human "$(next_run $(( fresh_expiry - MARGIN_DAYS * 86400 )))")."
     exit 0
 fi
 

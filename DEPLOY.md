@@ -36,6 +36,13 @@ Un LaunchAgent corre el script una vez por día a las **10:00**, y también al i
 (`RunAtLoad`). El script decide solo si hay algo que hacer, así que correrlo seguido es barato y
 alcanza a recuperar los días en que la Mac estuvo apagada.
 
+En esta Mac las tres apps (**Notas**, **Cambio** y **Grabación USB**) se encadenan desde el agente
+`com.hilary.deploys.refresh` (`~/Library/Application Support/Deploy/refresh-all.sh`): arranca a las
+**10:00** y cada script empieza cuando termina el anterior, en el orden Notas → Cambio → Grabación USB,
+así no compilan ni instalan a la vez en el mismo iPhone. El agente propio de esta app no está cargado.
+Cada app manda sus avisos a su propio tema de ntfy (`~/Library/Application Support/<App>/notify.conf`),
+y el aviso de éxito dice cuándo se corre de nuevo.
+
 Ya está instalado en esta Mac. Para reinstalarlo o actualizarlo después de editar el plist:
 
 ```bash
