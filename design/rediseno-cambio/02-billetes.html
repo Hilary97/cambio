@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cambio: Billetes</title>
+<style>
+:root{color-scheme:light dark;--canvas:light-dark(#F8FAFC,#020617);--card:light-dark(#FFFFFF,#0F172A);--line:light-dark(#E2E8F0,#1E293B);--text:light-dark(#0F172A,#F1F5F9);--text2:light-dark(#334155,#CBD5E1);--muted:light-dark(#5B6B82,#94A3B8);--ok:light-dark(#047857,#34D399);--on-ok:light-dark(#FFFFFF,#022C22);--bad:light-dark(#B91C1C,#FCA5A5);--bad-bg:light-dark(#FEF2F2,#450A0A);--focus:light-dark(#0369A1,#38BDF8);--focus-bg:light-dark(#E0F2FE,#0C2A40);--key:light-dark(#FFFFFF,#1E293B);--key-edge:light-dark(#CBD5E1,#334155);--soft:light-dark(#E8EDF3,#1E293B);--ink:light-dark(#0F172A,#E2E8F0);--on-ink:light-dark(#F8FAFC,#0F172A);--safe-t:54px;--safe-b:26px;--k:60px}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--canvas);color:var(--text);font:16px/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+button:disabled{cursor:default}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sys{position:fixed;inset:0 0 auto;height:var(--safe-t);max-width:430px;margin:auto;padding:18px 34px 0;font-weight:600;font-size:16px;z-index:2;pointer-events:none}
+#app{max-width:430px;height:100dvh;min-height:600px;margin:auto;padding:var(--safe-t) 14px var(--safe-b);display:flex;flex-direction:column;position:relative}
+.head{display:flex;justify-content:space-between;align-items:center;min-height:44px}
+.head h1{font-size:17px;font-weight:700}
+.ghost{min-height:44px;padding:0 10px;display:inline-flex;gap:7px;align-items:center;font-weight:600;font-size:15px;color:var(--text2);border-radius:12px;margin-right:-10px;white-space:nowrap}
+.ghost svg{width:20px;height:20px}
+.pad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;grid-auto-rows:var(--k)}
+.key{background:var(--key);border:1px solid var(--key-edge);border-radius:14px;font-size:27px;font-weight:500;display:grid;place-items:center;transition:transform .09s ease-out,opacity .09s}
+.key:active,.chip:active,.note:active,.coin:active,.big:active{transform:scale(.96);opacity:.8}
+.key.alt{background:var(--soft);border-color:transparent;font-size:23px}
+.key.wide{grid-column:span 2}
+.go{background:var(--ok);border-color:transparent;color:var(--on-ok);font-size:17px;font-weight:700;padding:0 8px;line-height:1.15}
+.go:disabled{background:var(--soft);color:var(--muted);font-weight:600;font-size:16px}
+.go.new{background:var(--ink);color:var(--on-ink)}
+.strip{display:flex;gap:8px;min-height:48px;flex:none}
+.chip{flex:1 0 auto;min-width:48px;min-height:48px;padding:0 13px;border-radius:12px;background:var(--soft);font-weight:600;font-size:16px;white-space:nowrap;transition:transform .09s ease-out}
+.chip.op{font-size:23px;font-weight:500;padding:0}
+.chip:disabled{color:var(--muted);opacity:.6}
+.chip.main{background:var(--ink);color:var(--on-ink)}
+.scroll{overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:0 14px}
+.scroll::-webkit-scrollbar{display:none}
+.people{display:flex;gap:6px;min-height:44px;flex:none}
+.per{flex:none;min-width:46px;height:44px;padding:0 12px;border-radius:12px;font-weight:600;font-size:15px;color:var(--text2);display:inline-flex;align-items:center;justify-content:center;gap:4px;border:1px solid var(--key-edge)}
+.per[aria-pressed=true]{background:var(--ink);color:var(--on-ink);border-color:transparent}
+.per svg{width:16px;height:16px;stroke-width:3}
+dialog{border:0;color:inherit;background:var(--card);width:100%;max-width:430px;margin:auto auto 0;padding:22px 20px 34px;border-radius:24px 24px 0 0}
+dialog::backdrop{background:#02061799}
+dialog h2{font-size:20px}
+dialog p{color:var(--muted);margin-top:4px}
+.step{display:flex;align-items:center;justify-content:space-between;margin:22px 0}
+.step output{font-size:52px;font-weight:700}
+.step button{width:64px;height:64px;border-radius:18px;background:var(--soft);font-size:30px}
+.step button:disabled{opacity:.4}
+.big{width:100%;min-height:56px;border-radius:16px;background:var(--ink);color:var(--on-ink);font-size:17px;font-weight:700}
+.toast{position:absolute;left:14px;right:14px;top:calc(var(--safe-t) - 2px);min-height:48px;padding:0 6px 0 16px;border-radius:14px;background:var(--ink);color:var(--on-ink);display:flex;align-items:center;justify-content:space-between;z-index:3;font-size:15px}
+.toast button{min-height:44px;padding:0 12px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+@media(max-height:760px){:root{--safe-t:22px;--safe-b:10px;--k:50px}.sys{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.top{display:flex;align-items:center;justify-content:space-between;min-height:56px;gap:10px}
+.due{text-align:left;min-height:56px;padding:4px 12px;margin-left:-12px;border-radius:14px;min-width:0;flex:1}
+.due small,.lbl{display:block;font-size:14px;color:var(--muted);font-weight:500}
+.due b{font-size:28px;font-weight:700;white-space:nowrap;display:inline-block}
+.due[aria-pressed=true]{background:var(--focus-bg)}
+.due .err{color:var(--bad);font-size:15px;white-space:normal}
+.people{margin-top:4px}
+.give{flex:1 1 0;min-height:150px;margin:6px 0 12px;padding:14px 0 0;border-top:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+.sum{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.sum .w{flex:1;min-width:0;text-align:right}
+.sum b{font-size:19px;font-weight:700}
+.ans{font-size:76px;line-height:1.05;font-weight:700;letter-spacing:-.03em;color:var(--ok);white-space:nowrap;display:inline-block}
+.short .ans,.short .sum b{color:var(--bad)}
+.hand{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-top:12px}
+.hand li{display:flex;align-items:center;gap:6px;font-weight:700;font-size:17px}
+.hint{color:var(--muted);margin-top:10px;font-size:15px}
+.bill{background:var(--c);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+.bill:before{content:"";position:absolute;inset:0;background:repeating-radial-gradient(circle at 88% 50%,#ffffff24 0 1px,transparent 1px 6px)}
+.bill:after{content:"";position:absolute;inset:0 auto 0 12%;width:5px;background:#ffffff38}
+.bill>*{position:relative;z-index:1}
+.v1000{--c:#535C69}.v500{--c:#1F4E9E}.v200{--c:#2B7139}.v100{--c:#B3263A}.v50{--c:#8A3D8F}.v20{--c:#0B6E6D}
+.metal{border-radius:50%;display:grid;place-items:center;font-weight:700;color:#3B2A05;background:#E3C063;box-shadow:inset 0 0 0 4px #B9BEC6}
+.mini{height:52px;width:98px;border-radius:7px;font-size:23px}
+.mc{width:52px;height:52px;font-size:18px}
+.many{gap:7px 9px}.many .mini{height:34px;width:62px;font-size:16px}.many .mc{width:34px;height:34px;font-size:13px}.many li{font-size:15px;gap:4px}
+.tray{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.note{height:66px;border-radius:9px;font-size:27px;transition:transform .09s ease-out}
+.note:disabled,.coin:disabled{opacity:.4}
+.cnt{position:absolute!important;right:8px;top:8px;min-width:28px;height:28px;padding:0 7px;border-radius:14px;background:#fff;color:#0F172A;font-size:15px;display:grid;place-items:center}
+.coins{display:flex;justify-content:space-between;align-items:center;margin:10px 0}
+.coin{width:52px;height:52px;font-size:17px;position:relative}
+.coin .cnt{right:-6px;top:-6px;min-width:22px;height:22px;border-radius:11px;font-size:13px;padding:0 5px;background:var(--ink);color:var(--on-ink)}
+.coins .chip{flex:none}
+.act{display:flex;gap:8px}
+.act .chip{flex:none;min-height:56px;display:grid;place-items:center}
+.act .go{flex:1;border-radius:14px;min-height:56px}
+.lk{min-height:44px;font-weight:600;font-size:15px;color:var(--focus);text-align:right}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bar b{font-size:20px}
+.pad{margin-top:8px}
+@media(max-height:760px){.note{height:48px;font-size:22px}.coin{width:46px;height:46px}.coins{margin:6px 0}.give{min-height:104px;padding-top:6px;margin-bottom:4px}.ans{font-size:44px}.mini{height:32px;width:62px;font-size:16px}.mc{width:34px;height:34px;font-size:13px}.hand{margin-top:4px;gap:6px 12px}.cnt{top:4px}}
+</style>
+</head>
+<body>
+<div class="sys" aria-hidden="true">9:41</div>
+<main id="app"></main>
+<dialog id="split" aria-label="Dividir cuenta"></dialog>
+<div id="live" class="sr" role="status"></div>
+<script>
+const I={del:'<path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7z"/><path d="m12 9.500 5 5m0-5-5 5"/>',trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',people:'<circle cx="9" cy="8" r="3.500"/><path d="M3 20c0-4 2.500-6 6-6s6 2 6 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3 2.700 3 5.500"/>',check:'<path d="m5 12.500 4.500 4.500L19 7.500"/>',back:'<path d="M9 7 4 12l5 5M4 12h11a5 5 0 0 1 5 5"/>'};
+const icon=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+// Money lives in centavos, like CambioCore. ".00" is dropped: the change is always whole pesos.
+const fmt=c=>{const f=c%100;return '$'+Math.floor(c/100).toLocaleString('en-US')+(f?'.'+String(f).padStart(2,'0'):'')};
+const num=c=>fmt(c).slice(1);
+const LADDER=[100000,50000,20000,10000,5000,2000,1000,500,200,100],isNote=c=>c>=2000,CAP=999999999;
+const fresh=()=>({total:0,recv:{},pile:{},n:1,who:0,paid:[],field:'total',calc:null,err:'',step:1,typed:false,out:[]});
+let S=Object.assign(fresh(),{total:36800,recv:{0:50000},pile:{0:[50000]},field:'recv',step:3}),undo=null,timer;
+const shares=()=>{const b=Math.floor(S.total/S.n),l=S.total-b*S.n;return Array.from({length:S.n},(_,i)=>i<l?b+1:b)};
+const due=(i=S.who)=>shares()[i]??0;
+function status(i=S.who){const d=due(i),r=S.recv[i];
+ if(!S.total||S.calc)return{k:'empty'};if(r==null)return{k:'wait'};if(r<d)return{k:'short',miss:d-r};
+ const diff=r-d,change=diff-diff%100;let left=change;const rows=[];
+ for(const c of LADDER){const q=Math.floor(left/c);if(q){rows.push({c,q});left-=q*c}}
+ return{k:'ready',change,rows,kept:diff%100}}
+const locked=()=>S.paid.includes(S.who),allPaid=()=>S.n>1&&S.paid.length===S.n;
+const rounds=()=>{const d=due();return d?[...new Set([5000,10000,20000,50000,100000].map(s=>Math.ceil(d/s)*s))].filter(c=>c>d).sort((a,b)=>a-b):[]};
+const counts=()=>{const o={};(S.pile[S.who]||[]).forEach(c=>o[c]=(o[c]||0)+1);return o};
+const calcText=()=>S.calc?`${num(S.calc.acc)} ${S.calc.op}${S.calc.rhs==null?'':' '+S.calc.rhs.toLocaleString('en-US')}`:'';
+function setTotal(c){S.total=c;S.paid=[];S.pile={};if(S.n>1)S.recv={};S.who=0}
+function setRecv(c){if(locked())return;S.recv[S.who]=c;if(c==null)delete S.recv[S.who];S.pile[S.who]=[]}
+function solve(){const k=S.calc;if(!k)return true;let r=k.acc;const v=k.rhs;
+ if(v!=null){if(k.op==='÷'&&!v){S.err='No se puede dividir entre cero.';return false}
+  r=k.op==='+'?r+v*100:k.op==='−'?r-v*100:k.op==='×'?r*v:Math.floor(r/v)}
+ if(r<0){S.err='El resultado no puede ser negativo.';return false}
+ if(r>CAP){S.err='El resultado es demasiado grande.';return false}
+ S.calc=null;setTotal(r);return true}
+function digit(d){
+ if(S.field==='total'&&S.calc){const v=(S.calc.rhs||0)*10+d;if(v<=9999999)S.calc.rhs=v;return}
+ const cur=S.field==='total'?S.total:S.recv[S.who]||0;if(cur%100)return;const v=cur*10+d*100;if(v>CAP)return;
+ S.field==='total'?setTotal(v):setRecv(v)}
+const A={
+ d:v=>[...v].forEach(x=>digit(+x)),
+ del(){if(S.field==='total'&&S.calc){if(S.calc.rhs==null){const t=S.calc.acc;S.calc=null;setTotal(t)}else S.calc.rhs=S.calc.rhs>9?Math.floor(S.calc.rhs/10):null;return}
+  const cur=S.field==='total'?S.total:S.recv[S.who]||0,v=cur%100?cur-cur%100:Math.floor(cur/1000)*100;S.field==='total'?setTotal(v):setRecv(v||null)},
+ clr(){if(S.field==='total'){S.calc=null;setTotal(0)}else setRecv(null)},
+ op(o){if(S.calc&&S.calc.rhs!=null&&!solve())return;S.calc={acc:S.calc?S.calc.acc:S.total,op:o,rhs:null}},
+ eq(){solve()},
+ field(f){if(f==='recv'&&!solve())return;S.field=f;S.typed=false;S.step=f==='total'?1:2},
+ exact(){setRecv(due());S.step=3;S.out=[]},
+ set(c){setRecv(+c);S.step=3;S.out=[]},
+ add(c){const had=S.recv[S.who]||0;if(locked()||had+ +c>CAP)return;S.recv[S.who]=had+ +c;S.pile[S.who]=[...(S.pile[S.who]||[]),+c]},
+ pop(){const p=[...(S.pile[S.who]||[])];if(!p.length){setRecv(null);return}S.recv[S.who]-=p.pop();if(!S.recv[S.who])delete S.recv[S.who];S.pile[S.who]=p},
+ typed(){S.typed=!S.typed},
+ show(){S.step=3;S.out=[]},
+ out(i){i=+i;S.out=S.out.includes(i)?S.out.filter(x=>x!==i):[...S.out,i]},
+ pay(){if(status().k!=='ready')return;if(!locked())S.paid=[...S.paid,S.who];const nx=shares().findIndex((_,i)=>!S.paid.includes(i));if(nx>=0){S.who=nx;S.step=2;S.out=[];S.typed=false}},
+ unpay(){S.paid=S.paid.filter(i=>i!==S.who);S.step=2;S.field='recv'},
+ who(i){if(!solve())return;S.who=+i;S.field='recv';S.out=[];S.step=S.paid.includes(+i)?3:2},
+ new(){undo=JSON.stringify(S);S=fresh();clearTimeout(timer);timer=setTimeout(()=>{undo=null;render()},5000)},
+ undo(){if(undo)S=JSON.parse(undo);undo=null},
+ split(){if(!solve())return;sheet();dlg.showModal()},
+ n(v){const x=Math.min(50,Math.max(1,S.n+ +v));if(x!==S.n){S.n=x;S.recv={};S.pile={};S.paid=[];S.who=0;S.out=[];if(S.total){S.field='recv';S.step=2}}sheet()},
+ close(){dlg.close()}};
+const b=(a,v,cls,html,x='')=>`<button type="button" class="${cls}" data-a="${a}" data-v="${v}" ${x}>${html}</button>`;
+const lab=t=>`aria-label="${t}"`;
+const ops=()=>`<div class="strip" role="group" aria-label="Calculadora del total">${[['÷','Dividir'],['×','Multiplicar'],['−','Restar'],['+','Sumar']].map(([o,l])=>b('op',o,'chip op',o,lab(l))).join('')}${b('eq','','chip op','=',lab('Igual')+(S.calc&&S.calc.rhs!=null?'':' disabled'))}</div>`;
+const quick=()=>locked()?`<div class="strip">${b('unpay','','chip','Deshacer cobro de persona '+(S.who+1))}</div>`:
+ `<div class="strip scroll" role="group" aria-label="Montos rápidos">${b('exact','',status().k==='ready'?'chip':'chip main','Exacto',due()?'':'disabled')}${rounds().slice(0,2).map(c=>b('set',c,'chip',fmt(c),lab('Recibió '+fmt(c)))).join('')}${[5000,10000,20000,50000].map(c=>b('add',c,'chip','+'+fmt(c),lab('Sumar billete de '+fmt(c)))).join('')}</div>`;
+function prim(){const s=status();
+ if(S.field==='total')return{a:'field',v:'recv',t:'Recibido',off:!S.total&&!S.calc};
+ if(allPaid()||(S.n===1&&s.k==='ready'))return{a:'new',t:'Nueva operación',c:'new'};
+ if(s.k==='ready')return{a:'pay',t:locked()?'Siguiente persona':'Cobrar persona '+(S.who+1)};
+ if(s.k==='short')return{a:'',t:'Faltan '+fmt(s.miss),off:1};
+ return{a:'',t:s.k==='empty'?'Falta el total':'Falta el efectivo',off:1}}
+const go=(cls,p=prim())=>b(p.a,p.v||'',`${cls} go ${p.c||''}`,p.t,p.off?'disabled':'');
+const pad=p=>{const k=d=>b('d',d,'key',d);return `<div class="pad" role="group" aria-label="Teclado numérico">${['7','8','9'].map(k).join('')}${b('del','','key alt',icon('del'),lab('Borrar último dígito'))}${['4','5','6'].map(k).join('')}${b('clr','','key alt',icon('trash'),lab('Borrar todo'))}${['1','2','3'].map(k).join('')}${b('d','00','key alt','00',lab('Doble cero'))}${b('d','0','key wide','0')}${go('key wide',p)}</div>`};
+const splitBtn=()=>b('split','','ghost',icon('people')+(S.n>1?`Entre ${S.n}`:'Dividir cuenta'));
+const people=()=>S.n<2?'':`<div class="people scroll" role="group" aria-label="Personas">${shares().map((_,i)=>b('who',i,'per',(S.paid.includes(i)?icon('check'):'')+(i===S.who?'Persona ':'')+(i+1),`aria-pressed="${i===S.who}" `+lab(`Persona ${i+1}${S.paid.includes(i)?', cobrada':''}`))).join('')}</div>`;
+const app=document.getElementById('app'),dlg=document.getElementById('split'),live=document.getElementById('live');
+function sheet(){const s=shares(),x=s[S.n-1];dlg.innerHTML=`<h2>Dividir cuenta</h2><p>${S.n===1?'Paga una sola persona.':S.total?`Cada persona paga ${fmt(x)}${s[0]!==x?`. Las primeras ${S.total%S.n} pagan ${fmt(s[0])}`:''}.`:'Ingresa el total para ver cuánto paga cada persona.'}</p><div class="step">${b('n',-1,'','−',lab('Menos personas')+(S.n<2?' disabled':''))}<output aria-live="polite" aria-label="Personas">${S.n}</output>${b('n',1,'','+',lab('Más personas')+(S.n>49?' disabled':''))}</div>${b('close','','big','Listo')}`}
+function say(){const s=status();return S.err||(s.k==='ready'?(s.change?`Cambio ${fmt(s.change)}`:'Pago justo'):s.k==='short'?`Faltan ${fmt(s.miss)}`:'')}
+// Shrinks a long amount to its box instead of clipping it.
+function fit(){document.querySelectorAll('[data-fit]').forEach(e=>{e.style.fontSize='';const w=e.parentElement.clientWidth,r=e.offsetWidth;if(r>w)e.style.fontSize=Math.floor(parseFloat(getComputedStyle(e).fontSize)*w/r)+'px'})}
+let last='';
+function render(){const k=status().k;app.className=k+(k==='ready'&&last!=='ready'?' settle':'');last=k;
+ app.innerHTML=view()+(undo?`<div class="toast"><span>Operación borrada</span>${b('undo','','','Deshacer')}</div>`:'');
+ const cur=app.querySelector('.per[aria-pressed=true]');if(cur)cur.parentElement.scrollLeft=cur.offsetLeft-150;fit();const t=say();if(live.textContent!==t)live.textContent=t}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t||!t.dataset.a)return;const{a,v}=t.dataset,inSheet=dlg.contains(t);S.err='';if(undo&&a!=='undo'&&a!=='new')undo=null;A[a](v);render();
+ const f=(inSheet&&dlg.open?dlg:app).querySelector(`[data-a="${a}"][data-v="${v}"]:not(:disabled)`);if(f)f.focus({preventScroll:true})});
+addEventListener('resize',fit);
+const piece=c=>isNote(c)?`<span class="bill mini v${c/100}"><span>$${c/100}</span></span>`:`<span class="metal mc">$${c/100}</span>`;
+function view(){const s=status(),r=S.recv[S.who],n=counts(),sp=S.n>1;let g;
+ if(s.k==='ready')g=`<div class="sum"><b>${s.change?'Entrega':'Pago justo'}</b><div class="w"><span class="ans" data-fit>${fmt(s.change)}</span></div></div><ul class="hand ${s.rows.length>4?'many':''}" aria-label="Billetes y monedas a entregar">${s.rows.map(x=>`<li>${piece(x.c)}${x.q>1?'×'+x.q:''}</li>`).join('')}</ul>${s.change?'':'<p class="hint">No hay nada que entregar.</p>'}${s.kept?`<p class="hint">Redondeado: el exacto era ${fmt(s.change+s.kept)}</p>`:''}`;
+ else if(s.k==='short')g=`<div class="sum"><b>Faltan</b><div class="w"><span class="ans" data-fit>${fmt(s.miss)}</span></div></div><p class="hint">Sigue tocando los billetes que te dan.</p>`;
+ else g=`<div class="sum"><b>Entrega</b></div><p class="hint">${s.k==='empty'?'Escribe el total a cobrar.':'Toca los billetes y monedas que te dan.'}</p>`;
+ const off=locked()||!S.total?' disabled':'';
+ const btn=(c,cls)=>b('add',c,cls,`<span>$${(c/100).toLocaleString('en-US')}</span>${n[c]?`<span class="cnt">×${n[c]}</span>`:''}`,lab(`Recibí ${isNote(c)?'un billete':'una moneda'} de ${fmt(c)}${n[c]?', van '+n[c]:''}`)+off);
+ const bar=`<div class="bar"><p><span class="lbl">Recibido${sp?' de persona '+(S.who+1):''}</span><b>${r==null?'$0':fmt(r)}</b></p>${locked()?b('unpay','','lk','Deshacer cobro'):b('typed','','lk',S.typed?'Usar billetes':'Escribir monto')}</div>`;
+ const low=S.field==='total'?ops()+pad():S.typed?bar+pad():`${bar}<div class="tray" role="group" aria-label="Billetes recibidos">${[100000,50000,20000,10000,5000,2000].map(c=>btn(c,`note bill v${c/100}`)).join('')}</div><div class="coins" role="group" aria-label="Monedas recibidas">${[1000,500,200,100].map(c=>btn(c,'coin metal')).join('')}${b('exact','','chip','Exacto',off)}</div><div class="act">${b('pop','','chip',icon('back'),lab('Quitar lo último')+(r==null||locked()?' disabled':''))}${go('')}</div>`;
+ return `<h1 class="sr">Cambio</h1><header class="top">${b('field','total','due',`<small>${sp?`Persona ${S.who+1} paga (total ${fmt(S.total)})`:'Total a cobrar'}</small>${S.err?`<b class="err">${S.err}</b>`:`<b>${calcText()||(sp&&S.field!=='total'?fmt(due()):fmt(S.total))}</b>`}`,`aria-pressed="${S.field==='total'}"`)}${splitBtn()}</header>${people()}<section class="give" aria-label="Resultado">${g}</section>${low}`}
+render();
+</script>
+</body>
+</html>

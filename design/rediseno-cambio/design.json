@@ -1,0 +1,27 @@
+{
+  "title": "Cambio: rediseño del iPhone",
+  "brief": "Mejorar la UI/UX de Cambio, la calculadora de cambio en pesos para mostrador: leer el cambio de un vistazo, entregar las piezas correctas y pasar a la siguiente venta sin scroll.",
+  "artboards": [
+    {
+      "file": "01-todo-a-la-vista.html",
+      "title": "Todo a la vista",
+      "tradeoff": "Una sola pantalla sin scroll y el mismo teclado de hoy, así que no hay que reaprender nada. Es la más densa de las tres.",
+      "width": 393,
+      "height": 852
+    },
+    {
+      "file": "02-billetes.html",
+      "title": "Billetes",
+      "tradeoff": "Tocas los billetes que te dan en vez de escribir el monto. Muy directa con efectivo redondo; para montos raros hay que pasar al teclado.",
+      "width": 393,
+      "height": 852
+    },
+    {
+      "file": "03-paso-a-paso.html",
+      "title": "Paso a paso",
+      "tradeoff": "Una pregunta por pantalla y el cambio en gigante. La más difícil de leer mal; no ves todo junto y corregir implica volver un paso.",
+      "width": 393,
+      "height": 852
+    }
+  ]
+}
