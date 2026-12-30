@@ -142,6 +142,12 @@ public enum Money {
         return "\(cents < 0 ? "-" : "")$\(groupedWholeDigits(magnitude / 100)).\(twoDigits(magnitude % 100))"
     }
 
+    /// `$368`, `$368.50`: two decimals only when there are centavos to show.
+    public static func compactFormatCents(_ cents: Int) -> String {
+        let full = formatCents(cents)
+        return cents % 100 == 0 ? String(full.dropLast(3)) : full
+    }
+
     /// The amount written the way the cashier types it: whole pesos stay plain digits (`450`) so
     /// the keypad can keep extending the number, and an amount with centavos keeps its two
     /// decimals (`450.50`). Never `450.00`, which would refuse every further digit.

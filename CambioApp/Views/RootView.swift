@@ -1,12 +1,15 @@
 import CambioCore
 import SwiftUI
 
-/// A full-height shell: the status line and the amounts stay pinned at the top, the keypad
-/// stays pinned at the bottom, and only the configuration, the people and the breakdown
-/// scroll. The number being typed and the keys are always on screen together.
+/// Everything on one screen: the amounts, the answer, one contextual strip and the keypad. The
+/// result block takes whatever height is left, so nothing scrolls at the default text size; larger
+/// type falls back to a scroll instead of clipping.
 @MainActor
 public struct RootView: View {
     @State private var store: CambioStore
+    @State private var isSplitSheetShown = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init() {
         _store = State(initialValue: CambioStore())
@@ -17,139 +20,126 @@ public struct RootView: View {
     }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            pinnedHeader
-            scrollingMiddle
-            pinnedKeypad
+        GeometryReader { proxy in
+            let layout = ScreenLayout(height: proxy.size.height)
+            Group {
+                if typeSize.isAccessibilitySize {
+                    ScrollView { screen(layout) }
+                } else {
+                    ViewThatFits(in: .vertical) {
+                        screen(layout)
+                        ScrollView { screen(layout) }
+                    }
+                }
+            }
+            .frame(maxWidth: Metrics.screenMaxWidth)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .top) { undoToast }
         }
         .background { Theme.canvas.ignoresSafeArea() }
         .foregroundStyle(Theme.text)
-    }
-
-    // MARK: - Pinned regions
-
-    private var pinnedHeader: some View {
-        VStack(spacing: 8) {
-            StatusHeaderView(store: store)
-            HStack(spacing: 8) {
-                AmountCard(
-                    label: CambioCopy.total,
-                    text: store.totalDisplayText,
-                    isActive: store.target == .total,
-                    isInvalid: store.isUnreadable(.total) || store.isCalculatorFailure,
-                    isExpression: store.calculatorDisplay != nil
-                ) {
-                    store.select(.total)
-                }
-                secondAmountCard
-            }
-            pinnedBreakdown
-        }
-        .padding(.horizontal, 12)
-        .padding(.top, 6)
-        .padding(.bottom, 10)
-        .background(Theme.canvas)
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Theme.cardBorder)
-                .frame(height: 1)
+        .sheet(isPresented: $isSplitSheetShown) {
+            SplitSheet(store: store)
         }
     }
 
-    /// What to hand over, in one pinned line: the bills themselves, not just their total, so the
-    /// breakdown never needs a scroll after a keystroke.
-    @ViewBuilder
-    private var pinnedBreakdown: some View {
-        if !store.isSplit,
-           let change = store.paymentStatus.change,
-           change.hasDisclosure {
-            Text(CambioCopy.inlineBreakdown(change))
-                .font(.caption.weight(.medium))
-                .monospacedDigit()
-                .foregroundStyle(Theme.secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel(CambioCopy.inlineBreakdown(change))
+    private func screen(_ layout: ScreenLayout) -> some View {
+        VStack(spacing: 0) {
+            HeaderView(store: store) {
+                // A refused expression keeps the screen on the total, where it says why.
+                guard store.resolveOpenExpression() else { return }
+                isSplitSheetShown = true
+            }
+            VStack(spacing: 2) {
+                totalRow(layout)
+                cashRow(layout)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(CambioCopy.amounts)
+            if store.isSplit {
+                PeopleStripView(store: store)
+                    .padding(.top, 8)
+            }
+            ResultBlockView(store: store, layout: layout)
+                .padding(.top, layout.resultTopSpacing)
+                .padding(.bottom, layout.resultBottomSpacing)
+            ContextStripView(store: store)
+            KeypadView(store: store, keyHeight: layout.keyHeight)
+                .padding(.top, 8)
         }
+        .padding(.horizontal, Metrics.screenPadding)
+        .padding(.bottom, 6)
     }
 
-    @ViewBuilder
-    private var secondAmountCard: some View {
-        if store.isSplit {
-            let index = store.personUnderEdit
-            AmountCard(
-                label: CambioCopy.received(forPerson: index),
-                text: store.personTexts[index] ?? "",
-                isActive: store.target == .person(index),
-                isInvalid: store.isUnreadable(.person(index))
-            ) {
-                store.select(.person(index))
-            }
-        } else {
-            AmountCard(
-                label: CambioCopy.received,
-                text: store.receivedText,
-                isActive: store.target == .received,
-                isInvalid: store.isUnreadable(.received)
-            ) {
-                store.select(.received)
-            }
-        }
-    }
-
-    private var scrollingMiddle: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                splitToggle
-                if store.isSplit {
-                    SplitBillView(store: store)
-                }
-                QuickCashView(store: store)
-                ChangePanelView(store: store)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 12)
-        }
-        .scrollIndicators(.hidden)
-    }
-
-    private var pinnedKeypad: some View {
-        KeypadView(store: store)
-            .frame(maxWidth: Metrics.keypadMaxWidth)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
-            .padding(.bottom, 6)
-            .background(Theme.canvas)
-            .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(Theme.cardBorder)
-                    .frame(height: 1)
-            }
-    }
-
-    // MARK: - Configuration
-
-    private var splitToggle: some View {
-        Toggle(
-            isOn: Binding(
-                get: { store.isSplit },
-                set: { store.setSplit($0) }
-            )
+    private func totalRow(_ layout: ScreenLayout) -> some View {
+        let expression = store.calculatorDisplay
+        let amount = CambioCopy.displayAmount(store.totalText)
+        return AmountRow(
+            label: CambioCopy.total,
+            text: expression ?? amount ?? "$0",
+            spokenValue: CambioCopy.spokenValue(for: store.totalDisplayText, isExpression: expression != nil),
+            isActive: store.target == .total,
+            isEmpty: expression == nil && amount == nil,
+            isInvalid: store.isUnreadable(.total) || store.isCalculatorFailure,
+            minHeight: layout.rowHeight
         ) {
-            Text(CambioCopy.splitToggle)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.text)
-        }
-        .toggleStyle(.switch)
-        .tint(Theme.primaryButton)
-        .padding(.horizontal, 12)
-        .frame(minHeight: Metrics.touchTarget + 8)
-        .background(Theme.card)
-        .clipShape(RoundedRectangle(cornerRadius: Metrics.cardRadius))
-        .overlay {
-            RoundedRectangle(cornerRadius: Metrics.cardRadius).strokeBorder(Theme.cardBorder)
+            store.select(.total)
         }
     }
+
+    private func cashRow(_ layout: ScreenLayout) -> some View {
+        let index = store.personUnderEdit
+        let target = store.cashTarget
+        let text = store.displayText(for: target)
+        let amount = CambioCopy.displayAmount(text)
+        let detail = store.isSplit
+            ? store.share(at: index).map { CambioCopy.personPays(index: index, shareCents: $0) }
+            : nil
+        return AmountRow(
+            label: store.isSplit ? CambioCopy.receivedShort : CambioCopy.received,
+            detail: detail,
+            spokenLabel: store.isSplit ? CambioCopy.received(forPerson: index) : CambioCopy.received,
+            text: amount ?? "$0",
+            spokenValue: CambioCopy.spokenValue(for: text),
+            isActive: store.target == target,
+            isEmpty: amount == nil,
+            isInvalid: store.isUnreadable(target),
+            minHeight: layout.rowHeight
+        ) {
+            store.focusCash()
+        }
+    }
+
+    private var undoToast: some View {
+        Group {
+            if store.lastReset != nil {
+                UndoToast(store: store)
+                    .frame(maxWidth: Metrics.screenMaxWidth)
+                    .padding(.horizontal, Metrics.screenPadding)
+                    .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: store.lastReset != nil)
+    }
+}
+
+/// The sizes that change with the screen: a short phone gives up height everywhere but the 44
+/// point targets.
+struct ScreenLayout {
+    let isCompact: Bool
+
+    init(height: CGFloat) {
+        isCompact = height < 740
+    }
+
+    var rowHeight: CGFloat { isCompact ? 48 : 58 }
+    var keyHeight: CGFloat { isCompact ? 50 : 60 }
+    var resultMinHeight: CGFloat { isCompact ? 136 : 156 }
+    var resultTopSpacing: CGFloat { isCompact ? 6 : 10 }
+    var resultBottomSpacing: CGFloat { isCompact ? 8 : 12 }
+    /// Largest first: the result block draws the first one that fits.
+    var heroSizes: [CGFloat] { isCompact ? [50, 44, 38] : [92, 72, 56] }
+    var noteHeight: CGFloat { isCompact ? 28 : 38 }
+    var noteWidth: CGFloat { isCompact ? 48 : 58 }
+    var coinSize: CGFloat { isCompact ? 30 : 40 }
 }

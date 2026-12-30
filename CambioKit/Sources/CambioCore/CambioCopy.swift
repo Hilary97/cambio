@@ -27,45 +27,56 @@ public struct PanelPresentation: Equatable, Sendable {
 /// Every user-facing string, in one place. The wording matches the reference app.
 public enum CambioCopy {
     // MARK: - Titles
-    public static let changeTitle = "CAMBIO"
-    public static let changeSubtitle = "Vuelto en efectivo"
+    public static let changeSubtitle = "Cambio en efectivo"
     public static let total = "Total a cobrar"
     public static let received = "Efectivo recibido"
-    public static let splitToggle = "Dividir cuenta"
-    public static let people = "Número de personas"
-    public static let breakdown = "DESGLOSE"
-    public static let totalFooter = "TOTAL"
-    public static let handedChange = "VUELTO ENTREGADO"
+    public static let splitBill = "Dividir cuenta"
+    public static let handedChange = "CAMBIO ENTREGADO"
     public static let newOperation = "Nueva operación"
     public static let operationCleared = "Operación borrada"
-    public static let quickCash = "MONTOS RÁPIDOS"
-    public static let addBills = "SUMAR BILLETES"
     public static let exactCash = "Exacto"
     public static let charge = "Cobrar"
-    /// The same green key on a single bill: it hands the keypad to the cash field, which is the
+    /// The same key while the total is being typed: it hands the keypad to the cash field, which is the
     /// next thing to type.
     public static let receivedKey = "Recibido"
     public static let undo = "Deshacer"
-    public static let edit = "EDITAR"
-    public static let charged = "COBRADA"
     public static let clearAll = "Borrar todo"
     public static let deleteLast = "Borrar último dígito"
+    public static let appTitle = "Cambio"
+    public static let done = "Listo"
+    public static let people = "Personas"
+    public static let fewerPeople = "Menos personas"
+    public static let morePeople = "Más personas"
+    public static let quickAmounts = "Montos rápidos"
+    public static let totalCalculator = "Calculadora del total"
+    public static let amounts = "Montos"
+    public static let result = "Resultado"
+    public static let keypad = "Teclado numérico"
+    public static let doubleZero = "Doble cero"
+    public static let piecesToHandOver = "Billetes y monedas a entregar"
+    public static let nothingToHandOver = "No hay nada que entregar."
+    public static let nextPerson = "Siguiente persona"
+    public static let needsCash = "Falta el efectivo"
+    public static let needsTotal = "Falta el total"
+    /// The received row on a split bill, where the person is named underneath.
+    public static let receivedShort = "Recibido"
 
     // MARK: - States
     public static let invalid = "Monto no válido"
     public static let missing = "Faltan"
-    public static let change = "Vuelto"
+    public static let change = "Cambio"
     public static let exact = "Pago justo"
 
     // MARK: - Bodies
-    public static let peopleHint = "Entre 1 y 50. Los centavos que sobran van a las primeras personas."
-    public static let splitEmpty = "Ingresa el total a cobrar para repartir la cuenta."
     public static let waitingBody = "Ingresa el total y el efectivo recibido para ver el desglose."
     public static let shortBody = "El efectivo recibido todavía no alcanza el total."
     public static let invalidBody = "Revisa los montos: solo números y hasta dos decimales."
     public static let exactBody = "No hace falta entregar billetes ni monedas."
     public static let personWaiting = "Ingresa el monto recibido."
     public static let personInvalid = "Monto inválido."
+    public static let waitingForTotal = "Escribe el total a cobrar."
+    public static let waitingForCash = "Escribe con cuánto pagan, o toca un monto rápido."
+    public static let shortResult = "El efectivo todavía no alcanza."
     public static let splitPrompt = "Elige cuántas personas para repartir la cuenta."
     public static let splitComplete = "Cuenta completa: todas las personas están cobradas."
 
@@ -186,9 +197,110 @@ public enum CambioCopy {
     /// and not an amount.
     public static func spokenValue(for text: String, isExpression: Bool = false) -> String {
         if isExpression { return text }
-        if let cents = Money.parseAmount(text) { return Money.formatCents(cents) }
+        if let cents = Money.parseAmount(text) { return Money.compactFormatCents(cents) }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? "Vacío" : invalid
+    }
+
+    // MARK: - Single screen
+
+    /// An amount field as the screen draws it, or `nil` when nothing is typed. Text that cannot be
+    /// read stays as written.
+    public static func displayAmount(_ text: String) -> String? {
+        if let cents = Money.parseAmount(text) { return Money.compactFormatCents(cents) }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
+    }
+
+    public static func primaryKeyTitle(_ key: PrimaryKey) -> String {
+        switch key {
+        case .receive: return receivedKey
+        case .newOperation: return newOperation
+        case let .charge(index): return "\(charge) persona \(index + 1)"
+        case .nextPerson: return nextPerson
+        case let .short(missingCents): return "\(missing) \(Money.compactFormatCents(missingCents))"
+        case .needsCash: return needsCash
+        case .needsTotal: return needsTotal
+        case .invalid: return invalid
+        }
+    }
+
+    /// What the split sheet says each person pays, naming who covers the leftover centavos.
+    public static func splitShareSummary(totalCents: Int?, people: Int) -> String {
+        guard people > Split.minPeople else { return "Paga una sola persona." }
+        guard let totalCents, totalCents > 0 else {
+            return "Ingresa el total para ver cuánto paga cada persona."
+        }
+        let shares = Split.splitEvenly(totalCents: totalCents, people: people)
+        let base = shares[people - 1]
+        let summary = "Cada persona paga \(Money.compactFormatCents(base))."
+        let leftover = totalCents % people
+        guard leftover > 0 else { return summary }
+        let first = Money.compactFormatCents(base + 1)
+        if leftover == 1 { return "\(summary) La primera paga \(first)." }
+        return "\(summary) Las primeras \(leftover) pagan \(first)."
+    }
+
+    public static func personPays(index: Int, shareCents: Int) -> String {
+        "Persona \(index + 1) paga \(Money.compactFormatCents(shareCents))"
+    }
+
+    public static func personAccessibility(index: Int, isCharged: Bool) -> String {
+        isCharged ? "Persona \(index + 1), cobrada" : "Persona \(index + 1)"
+    }
+
+    public static func undoCharge(person index: Int) -> String {
+        "\(undo) cobro de persona \(index + 1)"
+    }
+
+    public static func splitButton(people: Int) -> String {
+        people > Split.minPeople ? "Entre \(people)" : splitBill
+    }
+
+    /// What the change came from before rounding down.
+    public static func exactChange(cents: Int) -> String {
+        "Exacto: \(Money.compactFormatCents(cents))"
+    }
+
+    public static func quickCashLabel(_ cents: Int) -> String {
+        "Recibió \(Money.compactFormatCents(cents))"
+    }
+
+    public static func addBillAccessibility(_ cents: Int) -> String {
+        "Sumar billete de \(Money.compactFormatCents(cents))"
+    }
+
+    /// One row of the breakdown as a screen reader says it.
+    public static func pieceLabel(_ row: ChangeRow) -> String {
+        let kind = mxnDenominations.first { $0.cents == row.cents }?.kind == .moneda ? "Moneda" : "Billete"
+        return "\(kind) de \(Money.compactFormatCents(row.cents)), \(row.count)"
+    }
+
+    /// The result block: headline, loud amount and the line under it. A part with nothing to say
+    /// is empty.
+    public static func resultPanel(status: PaymentStatus, hasTotal: Bool) -> PanelPresentation {
+        switch status {
+        case .waiting:
+            return PanelPresentation(
+                headline: change,
+                amount: "",
+                body: hasTotal ? waitingForCash : waitingForTotal
+            )
+        case .invalid:
+            return PanelPresentation(headline: invalid, amount: "", body: invalidBody)
+        case let .short(missingCents):
+            return PanelPresentation(
+                headline: missing,
+                amount: Money.compactFormatCents(missingCents),
+                body: shortResult
+            )
+        case let .ready(result):
+            let isExact = result.changeCents == 0 && result.roundingCents == 0
+            return PanelPresentation(
+                headline: isExact ? exact : change,
+                amount: Money.compactFormatCents(result.changeCents),
+                body: result.roundingCents == 0 ? "" : exactChange(cents: result.exactChangeCents)
+            )
+        }
     }
 
     // MARK: - Status line

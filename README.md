@@ -5,8 +5,11 @@ Mexican pesos. Enter the total to charge and the cash received; the app shows th
 and the exact notes and coins to hand back. `Dividir cuenta` splits the total into equal
 shares, one per person, with each person's own cash and change.
 
+Everything is on one screen, without scrolling: the two amounts, the answer, one strip that
+follows what is being typed, and the keypad.
+
 The total can also be built out of several prices without leaving the app: `÷`, `×`, `−`,
-`+` and `=` sit above the digits and act on the total. `+` and `−` read what you type as
+`+` and `=` sit above the digits while the total is being typed. `+` and `−` read what you type as
 pesos, `×` and `÷` read it as a number of times, everything stays in whole centavos, and a
 division rounds down so the centavos stay in the till. A result that cannot be handed over
 — a division by zero, a negative amount, an amount too long for the field — is refused
@@ -246,16 +249,18 @@ tools/tests/refresh-signing.test.sh
   (1500), `1,50` (1.50), `0.05`, `0.` (0) and `12,5,` (1250), and rejects `abc`, `-100`,
   `1.2345`, `1,,500`, `12,3456`. `formatCents` prints `$1,500.50`, always two decimals,
   sign before the symbol.
-- **Keypad only.** The amount cards are read-only buttons: tapping one points the keypad
+- **Keypad only.** The two amount rows are read-only buttons: tapping one points the keypad
   at it, so the system keyboard never covers the screen. Four columns, laid out like a
   calculator: digits on the left, the two erasing keys (`⌫` and 🗑) in the right column, `00`
-  under them so `15` becomes `1500` in one tap, and a `0` that owns the bottom row. Twelve
-  digits, two fraction digits, and a backspace that repeats while held (~11 digits a second)
-  so a long amount never costs a tap per digit; and no decimal separator key: a cashier types whole pesos, so
-  cents only reach a field through `Exacto` or a round when a split share has them. The bottom
-  row pairs the `0` with a green key: on a split bill it is `Cobrar` (charges the account in
-  front of you and moves to the next pending one, dimmed while the share is uncovered), and on
-  a single bill it is `Recibido`, which hands the keypad from the total to the cash.
+  under them so `15` becomes `1500` in one tap, and a `0` that takes half of the bottom row.
+  Twelve digits, two fraction digits, and a backspace that repeats while held (~11 digits a
+  second); no decimal separator key: a cashier types whole pesos, so cents only reach a field
+  through `Exacto`, a round or the calculator. `⌫` drops those cents in one tap.
+- **One key forward.** The green key next to `0` says what comes next. On the total it is
+  `Recibido`, which closes any open sum and moves to the cash (a refused sum stays on the total
+  and says why). On the cash it is `Nueva operación` once the payment covers the total, and
+  until then it is off and says why: `Faltan $48`, `Falta el efectivo`. On a split bill it is
+  `Cobrar persona N`, which moves to the next pending one.
 - **Answering keys.** Every key, chip and action button shrinks slightly while pressed and
   the keypad gives a light tap, so a missed or doubled tap is felt instead of guessed. A
   charge answers with a success tap.
@@ -264,40 +269,36 @@ tools/tests/refresh-signing.test.sh
   behind stay in the store — so no coin below a peso is ever handed back, and the panel says
   what it was rounded from and where the cents went. A short payment is the missing amount,
   never a negative change, and it is never rounded.
-- **Split bill.** 1 to 50 people by a `−`/`+` stepper, no numeric field, so an invalid
-  count is unreachable. The leftover centavos go to the first people: the shares always add
-  up to the total. `Cobrar` locks the row, `Deshacer` reopens it, and the status line names the
-  person the keypad points at (`Vuelto · Persona 2`) with the tally under it, while the panel
-  keeps the change handed out so far. The loud number changes hands on its own, because it is
-  read from the person under edit — no counter to reset. Editing the total or the count
-  invalidates every capture, because each share has changed. A charged row collapses to one
-  compact line, so a long split keeps the result panel on screen. `Exacto` and the quick-cash
-  rounds act on the person the keypad points at and are computed from that person's share,
-  never from the total, so each person's cash is one tap away.
-- **Undoable clear.** `Nueva operación` clears at once and offers a five second undo in the
-  panel; typing, changing the split or charging closes the window, because undoing then would
-  throw the new sale away.
-- **Pinned shell.** The one large number never scrolls: it lives in the status line, beside the
-  two amount cards, followed by one compact line with the bills to hand over. On a split bill
-  that number is the change of the person under edit, and once everyone is charged it becomes
-  `VUELTO ENTREGADO` with the change that left the drawer. The keypad stays at the bottom; only
-  the configuration, the people and the panel detail scroll.
-- **Short chips.** The montos card draws `Exacto` plus the two nearest rounds, one row each
-  with the fixed bills. It is a height rule, not a business rule: `Money.quickCashOptions`
-  still knows every round, the card just cannot push the breakdown off the screen.
-- **Fixed bills.** `SUMAR BILLETES` adds `+$50`, `+$100`, `+$200` or `+$500` on top of what
-  was already received, so a customer hand-counting bills never types. It is the only amount
-  in the app that is not derived from what was typed, which is why it keeps its own row and
-  stays in the simple bill: on a split bill each person pays their own share.
+- **Split bill.** `Dividir cuenta` opens a sheet with a `−`/`+` stepper from 1 to 50 and what
+  each person pays; no numeric field, so an invalid count is unreachable, and one person means
+  the bill is not split. The leftover centavos go to the first people: the shares always add up
+  to the total. A strip of people picks whose cash is being typed. `Cobrar` locks that person,
+  marks them with a check and moves on; a charged person can still be selected to read their
+  change or to `Deshacer` the charge, but no key edits the amount. Editing the total or the
+  count invalidates every capture, because each share has changed. `Exacto` and the quick-cash
+  rounds are computed from that person's share, never from the total.
+- **Undoable clear.** `Nueva operación` clears at once, goes back to one person and floats a
+  five second undo over the top of the screen; typing, changing the split or charging closes the window, because undoing
+  then would throw the new sale away.
+- **One screen.** Header, the two amounts, the people when split, the result block, the strip
+  and the keypad. The result block takes the leftover height and draws the breakdown once:
+  notes as rectangles, coins as circles, green when there is change to hand over, red when cash
+  is missing. Amounts drop `.00` (`$368`, `$333.34`). Short phones get smaller keys and a
+  smaller number; accessibility text sizes let the screen scroll instead of clipping.
+- **One strip.** On the total it holds the operators; on the cash, `Exacto`, the two nearest
+  rounds and the fixed bills, scrolling sideways; on a charged person, the way to undo it.
+- **Fixed bills.** `+$50`, `+$100`, `+$200` and `+$500` add on top of what was already
+  received, so a customer hand-counting bills never types. They stay off a split bill, where
+  each person pays their own share.
 
 ### Deviations from the web app
 
 - The status line does not show the connection indicator (`Sin conexión` / `Offline listo`):
   a native app never loses its own bundle, so the state would always read the same.
-- On a split bill the second pinned card shows the person the keypad is pointing at, or the
+- On a split bill the received row shows the person the keypad is pointing at, or the
   first person still pending when the keypad points at the total. The web app always has a
   person selected in that mode.
-- The change is rounded to the nearest peso instead of reporting centavos the cashier cannot
+- The change is rounded down to the whole peso instead of reporting centavos the cashier cannot
   hand out. The web app kept the exact fraction and warned that no such coin exists; rounding
   answers that question instead of leaving it open.
 

@@ -9,7 +9,7 @@ struct CambioCopyTests {
             status: describePayment(totalInput: "1350", receivedInput: "2000"),
             summary: SplitSummary(count: 0, settledCount: 0, changeCents: 0)
         )
-        #expect(ready == StatusLine(label: "Vuelto", value: "$650.00"))
+        #expect(ready == StatusLine(label: "Cambio", value: "$650.00"))
         let short = CambioCopy.statusLine(
             isSplit: false,
             status: describePayment(totalInput: "1000", receivedInput: "400"),
@@ -27,7 +27,7 @@ struct CambioCopyTests {
             status: .waiting,
             summary: SplitSummary(count: 0, settledCount: 0, changeCents: 0)
         )
-        #expect(waiting == StatusLine(label: "Vuelto", value: "—"))
+        #expect(waiting == StatusLine(label: "Cambio", value: "—"))
     }
     @Test("The split status line is the change of the person under edit")
     func splitStatusLineFollowsThePerson() {
@@ -41,9 +41,9 @@ struct CambioCopyTests {
                 personStatus: describePersonPayment(shareCents: 40_000, receivedInput: input)
             )
         }
-        #expect(line("500") == StatusLine(label: "Vuelto · Persona 2", value: "$100.00"))
+        #expect(line("500") == StatusLine(label: "Cambio · Persona 2", value: "$100.00"))
         #expect(line("100") == StatusLine(label: "Faltan · Persona 2", value: "$300.00"))
-        #expect(line("") == StatusLine(label: "Vuelto · Persona 2", value: "—"))
+        #expect(line("") == StatusLine(label: "Cambio · Persona 2", value: "—"))
         #expect(line("abc") == StatusLine(label: "Monto no válido", value: "—"))
     }
 
@@ -56,7 +56,7 @@ struct CambioCopyTests {
             personIndex: 0,
             personStatus: describePersonPayment(shareCents: 40_000, receivedInput: "500")
         )
-        #expect(line == StatusLine(label: "VUELTO ENTREGADO", value: "$300.00"))
+        #expect(line == StatusLine(label: "CAMBIO ENTREGADO", value: "$300.00"))
     }
 
     @Test("A split bill without a total has nothing to read yet")
@@ -66,7 +66,7 @@ struct CambioCopyTests {
             status: .waiting,
             summary: SplitSummary(count: 0, settledCount: 0, changeCents: 0)
         )
-        #expect(line == StatusLine(label: "Vuelto", value: "—"))
+        #expect(line == StatusLine(label: "Cambio", value: "—"))
     }
 
     @Test("The subtitle under the loud number is the tally on a split bill")
@@ -96,7 +96,7 @@ struct CambioCopyTests {
         #expect(
             CambioCopy.splitPanel(summary: SplitSummary(count: 3, settledCount: 1, changeCents: 30_000))
                 == PanelPresentation(
-                    headline: "VUELTO ENTREGADO",
+                    headline: "CAMBIO ENTREGADO",
                     amount: "$300.00",
                     body: "Faltan cobrar 2 personas."
                 )
@@ -104,7 +104,7 @@ struct CambioCopyTests {
         #expect(
             CambioCopy.splitPanel(summary: SplitSummary(count: 2, settledCount: 2, changeCents: 15_000))
                 == PanelPresentation(
-                    headline: "VUELTO ENTREGADO",
+                    headline: "CAMBIO ENTREGADO",
                     amount: "$150.00",
                     body: CambioCopy.splitComplete
                 )
@@ -112,7 +112,7 @@ struct CambioCopyTests {
         #expect(
             CambioCopy.splitPanel(summary: SplitSummary(count: 0, settledCount: 0, changeCents: 0))
                 == PanelPresentation(
-                    headline: "VUELTO ENTREGADO",
+                    headline: "CAMBIO ENTREGADO",
                     amount: "—",
                     body: CambioCopy.splitPrompt
                 )
@@ -123,7 +123,7 @@ struct CambioCopyTests {
         #expect(
             CambioCopy.panel(status: .waiting)
                 == PanelPresentation(
-                    headline: "Vuelto",
+                    headline: "Cambio",
                     amount: "—",
                     body: CambioCopy.waitingBody
                 )
@@ -139,7 +139,7 @@ struct CambioCopyTests {
         #expect(
             CambioCopy.panel(status: describePayment(totalInput: "1000", receivedInput: "1000.90"))
                 == PanelPresentation(
-                    headline: "Vuelto",
+                    headline: "Cambio",
                     amount: "$0.00",
                     body: "Los $0.90 de centavos se quedan en caja."
                 ),
@@ -191,7 +191,8 @@ struct CambioCopyTests {
     }
     @Test("A card speaks the amount, the emptiness or the error")
     func spokenValues() {
-        #expect(CambioCopy.spokenValue(for: "1500") == "$1,500.00")
+        #expect(CambioCopy.spokenValue(for: "1500") == "$1,500")
+        #expect(CambioCopy.spokenValue(for: "333.34") == "$333.34")
         #expect(CambioCopy.spokenValue(for: "") == "Vacío")
         #expect(CambioCopy.spokenValue(for: "   ") == "Vacío")
         #expect(CambioCopy.spokenValue(for: "abc") == "Monto no válido")

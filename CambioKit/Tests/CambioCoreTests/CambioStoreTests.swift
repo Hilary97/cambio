@@ -448,7 +448,7 @@ struct CambioStoreTests {
         #expect(store.personUnderEdit == 1)
     }
 
-    @Test("Nueva operación keeps the split configuration and clears the amounts")
+    @Test("Nueva operación clears the amounts and goes back to one person")
     func resetOperation() {
         let store = CambioStore()
         store.setTotalText("800")
@@ -463,8 +463,8 @@ struct CambioStoreTests {
         #expect(store.personTexts.isEmpty)
         #expect(store.settledPeople.isEmpty)
         #expect(store.target == .total)
-        #expect(store.isSplit, "the split stays on")
-        #expect(store.peopleCount == 2, "the count stays")
+        #expect(!store.isSplit, "the next sale is not split by accident")
+        #expect(store.peopleCount == Split.minPeople)
     }
 
     @Test("Nueva operación keeps what it cleared for exactly one undo")

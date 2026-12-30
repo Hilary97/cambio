@@ -154,7 +154,7 @@ public final class CambioStore {
             calculator?.appendDigit(digit)
             return
         }
-        var current = editableText()
+        var current = keyableText()
         guard current.filter({ isDigit($0) }).count < Money.maxWholeDigits else { return }
         if let separator = current.lastIndex(where: { $0 == "." || $0 == "," }) {
             let fraction = current[current.index(after: separator)...]
@@ -176,7 +176,7 @@ public final class CambioStore {
         // The right side of an expression is a whole peso count, so there is no decimal to add:
         // ignoring the key keeps the expression instead of quietly replacing it.
         guard !isCalculatorEditing else { return }
-        var current = editableText()
+        var current = displayText(for: target)
         guard !current.contains("."), !current.contains(",") else { return }
         if current.isEmpty { current = "0" }
         current.append(".")
@@ -188,9 +188,14 @@ public final class CambioStore {
             calculator?.deleteLastDigit()
             return
         }
-        var current = editableText()
+        var current = keyableText()
         guard !current.isEmpty else { return }
-        current.removeLast()
+        // Centavos go all at once: the keypad has no way to type them back one by one.
+        if let dot = current.firstIndex(of: ".") {
+            current.removeSubrange(dot...)
+        } else {
+            current.removeLast()
+        }
         write(current)
     }
 
@@ -199,6 +204,77 @@ public final class CambioStore {
     public func clearCurrentField() {
         if isCalculatorAvailable { calculator = nil }
         write("")
+    }
+
+    // MARK: - Moving between amounts
+
+    /// Closes an open expression before the keypad leaves the total. `false` means it was refused:
+    /// the refusal stays on screen and the keypad stays where it is.
+    @discardableResult
+    public func resolveOpenExpression() -> Bool {
+        guard var open = calculator else { return true }
+        guard open.failure == nil else { return false }
+        let isDangling = !open.isReadyToResolve
+        if !isDangling, open.resolve() == nil {
+            calculator = open
+            return false
+        }
+        let cents = open.accumulatedCents
+        setTotalText(isDangling && cents == 0 ? "" : Money.editableInput(cents))
+        return true
+    }
+
+    /// Points the keypad at the cash: the received field, or the person under edit.
+    public func focusCash() {
+        guard resolveOpenExpression() else { return }
+        target = cashTarget
+    }
+
+    /// Unlike `select`, this reaches a charged person, so their change can be read again and the
+    /// charge undone. Every write to a locked row is still refused.
+    public func selectPerson(_ index: Int) {
+        guard resolveOpenExpression(), isSplit, shares.indices.contains(index) else { return }
+        target = .person(index)
+    }
+
+    // MARK: - Primary key
+
+    /// The payment the screen is about: the whole bill, or the person under edit's share.
+    public var currentStatus: PaymentStatus {
+        guard isSplit else { return paymentStatus }
+        switch personStatus(personUnderEdit) {
+        case .empty: return .waiting
+        case .invalid: return .invalid
+        case let .short(missingCents): return .short(missingCents: missingCents)
+        case let .ready(change): return .ready(change: change)
+        }
+    }
+
+    public var primaryKey: PrimaryKey {
+        if target == .total {
+            return .receive(enabled: calculator != nil || totalCents != nil)
+        }
+        if isSplit {
+            guard !shares.isEmpty else { return .needsTotal }
+            if shares.indices.allSatisfy({ isLocked($0) }) { return .newOperation }
+            if isLocked(personUnderEdit) { return .nextPerson(after: personUnderEdit) }
+        }
+        switch currentStatus {
+        case .ready: return isSplit ? .charge(person: personUnderEdit) : .newOperation
+        case let .short(missingCents): return .short(missingCents: missingCents)
+        case .invalid: return .invalid
+        case .waiting: return totalCents == nil ? .needsTotal : .needsCash
+        }
+    }
+
+    public func pressPrimaryKey() {
+        switch primaryKey {
+        case .receive(enabled: true): focusCash()
+        case .newOperation: resetOperation()
+        // Charging an already charged person changes nothing and moves to the next pending one.
+        case let .charge(index), let .nextPerson(index): charge(person: index)
+        case .receive, .short, .needsCash, .needsTotal, .invalid: break
+        }
     }
 
     // MARK: - Calculator
@@ -325,6 +401,26 @@ public final class CambioStore {
         if case let .person(index) = target, index >= clamped { target = .received }
     }
 
+    /// How many people pay: one is a bill that is not split.
+    public var splitCount: Int { isSplit ? peopleCount : 1 }
+
+    /// The single split control: more than one person splits the bill. A new count invalidates
+    /// every capture, because each share has changed.
+    public func setSplitCount(_ count: Int) {
+        let count = Split.clampPeopleCount(count)
+        guard count != splitCount else { return }
+        setPeopleCount(count)
+        setSplit(count > 1)
+        personTexts.removeAll()
+        settledPeople.removeAll()
+        lastReset = nil
+        if totalCents == nil {
+            target = .total
+        } else {
+            target = isSplit ? .person(0) : .received
+        }
+    }
+
     public func incrementPeople() { setPeopleCount(peopleCount + 1) }
     public func decrementPeople() { setPeopleCount(peopleCount - 1) }
 
@@ -352,8 +448,8 @@ public final class CambioStore {
         target = .person(index)
     }
 
-    /// `Nueva operación` keeps the split configuration and clears the amounts, remembering what it
-    /// cleared so the tap can be taken back once.
+    /// `Nueva operación` clears the amounts and goes back to one person, so the next sale is never
+    /// split by accident. It remembers what it cleared so the tap can be taken back once.
     public func resetOperation() {
         let cleared = snapshot()
         totalText = ""
@@ -361,6 +457,8 @@ public final class CambioStore {
         calculator = nil
         personTexts.removeAll()
         settledPeople.removeAll()
+        isSplit = false
+        peopleCount = Split.minPeople
         target = .total
         lastReset = cleared
     }
@@ -413,8 +511,11 @@ public final class CambioStore {
         return .person(pending)
     }
 
-    private func editableText() -> String {
-        displayText(for: target)
+    /// The field as the keys see it: zero centavos are not drawn, so `Exacto`'s `1350.00` is
+    /// edited as the `1350` on screen.
+    private func keyableText() -> String {
+        let text = displayText(for: target)
+        return text.hasSuffix(".00") ? String(text.dropLast(3)) : text
     }
 
     /// Writes a chip's amount into the cash field the keypad can reach, and points the keypad
