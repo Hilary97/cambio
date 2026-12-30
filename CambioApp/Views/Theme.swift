@@ -6,38 +6,43 @@ import UIKit
 import AppKit
 #endif
 
-/// The visual language: slate canvas, soft surfaces, emerald for change to hand over. Every
-/// colour resolves itself, so dark mode needs no JavaScript-like switch.
+/// The visual language: the Solarized Osaka palette (craftzdog/solarized-osaka.nvim), cream by day
+/// and deep teal by night. Green is change to hand over, red is money missing, blue is the field
+/// being typed and orange is arithmetic. Every colour resolves itself, so dark mode needs no
+/// JavaScript-like switch, and every text pair keeps at least 4.5:1.
 public enum Theme {
-    public static let canvas = Color.adaptive(light: 0xF8FAFC, dark: 0x020617)
-    public static let card = Color.adaptive(light: 0xFFFFFF, dark: 0x0F172A)
+    public static let canvas = Color.adaptive(light: 0xFDF6E2, dark: 0x00141A)
+    public static let card = Color.adaptive(light: 0xFFFFFF, dark: 0x002D38)
     /// Chips, secondary keys and anything off or waiting.
-    public static let soft = Color.adaptive(light: 0xE8EDF3, dark: 0x1E293B)
+    public static let soft = Color.adaptive(light: 0xEDE7D4, dark: 0x073541)
 
-    public static let text = Color.adaptive(light: 0x0F172A, dark: 0xF1F5F9)
-    public static let secondaryText = Color.adaptive(light: 0x334155, dark: 0xCBD5E1)
-    public static let mutedText = Color.adaptive(light: 0x5B6B82, dark: 0x94A3B8)
+    public static let text = Color.adaptive(light: 0x073541, dark: 0xEDE7D4)
+    public static let secondaryText = Color.adaptive(light: 0x154F51, dark: 0xADB8B8)
+    public static let mutedText = Color.adaptive(light: 0x1A6365, dark: 0x9FABAD)
 
     /// The strongest neutral: the selected person, `Exacto`, the closing key and the toast.
-    public static let ink = Color.adaptive(light: 0x0F172A, dark: 0xE2E8F0)
-    public static let onInk = Color.adaptive(light: 0xF8FAFC, dark: 0x0F172A)
+    public static let ink = Color.adaptive(light: 0x073541, dark: 0xEDE7D4)
+    public static let onInk = Color.adaptive(light: 0xFDF6E2, dark: 0x00141A)
 
-    public static let success = Color.adaptive(light: 0x047857, dark: 0x34D399)
-    /// Text over the confirm key: white on emerald in light mode, near-black on the bright
-    /// emerald of dark mode, so the label never washes out.
-    public static let successButtonText = Color.adaptive(light: 0xFFFFFF, dark: 0x022C22)
+    public static let success = Color.adaptive(light: 0x586600, dark: 0x859900)
+    /// Text over the confirm key: cream on the dark green of light mode, near-black on the bright
+    /// green of dark mode, so the label never washes out.
+    public static let successButtonText = Color.adaptive(light: 0xFDF6E2, dark: 0x00141A)
     /// A note or a coin, drawn over the success block.
-    public static let piece = Color.adaptive(light: 0xFFFFFF, dark: 0x022C22)
-    public static let pieceText = Color.adaptive(light: 0x065F46, dark: 0x6EE7B7)
+    public static let piece = Color.adaptive(light: 0xFDF6E2, dark: 0x00141A)
+    public static let pieceText = Color.adaptive(light: 0x424D00, dark: 0xEDE7D4)
 
-    public static let danger = Color.adaptive(light: 0xB91C1C, dark: 0xFCA5A5)
-    public static let dangerSurface = Color.adaptive(light: 0xFEF2F2, dark: 0x450A0A)
+    public static let danger = Color.adaptive(light: 0x871917, dark: 0xFF9B99)
+    public static let dangerSurface = Color.adaptive(light: 0xFFD2D1, dark: 0x380605)
 
-    public static let activeBorder = Color.adaptive(light: 0x0369A1, dark: 0x38BDF8)
-    public static let focusSurface = Color.adaptive(light: 0xE0F2FE, dark: 0x0C2A40)
+    public static let activeBorder = Color.adaptive(light: 0x1B6498, dark: 0x47ADF5)
+    public static let focusSurface = Color.adaptive(light: 0xD7EEFF, dark: 0x062439)
 
-    public static let key = Color.adaptive(light: 0xFFFFFF, dark: 0x1E293B)
-    public static let keyBorder = Color.adaptive(light: 0xCBD5E1, dark: 0x334155)
+    /// The operator keys: they compose the total instead of typing it.
+    public static let operation = Color.adaptive(light: 0xA23C11, dark: 0xFC723B)
+
+    public static let key = Color.adaptive(light: 0xFFFFFF, dark: 0x002D38)
+    public static let keyBorder = Color.adaptive(light: 0xADB8B8, dark: 0x073541)
 }
 
 /// Sizes that carry meaning: nothing interactive goes below the 44 point touch target.

@@ -28,12 +28,12 @@ struct ContextStripView: View {
     private var operatorStrip: some View {
         HStack(spacing: 8) {
             ForEach(Self.operations, id: \.rawValue) { operation in
-                ChipButton(title: operation.rawValue, font: .title2.weight(.medium), fills: true) {
+                ChipButton(title: operation.rawValue, font: .title2.weight(.medium), tint: Theme.operation, fills: true) {
                     store.applyCalculatorOperation(operation)
                 }
                 .accessibilityLabel(CambioCopy.operatorLabel(operation))
             }
-            ChipButton(title: "=", font: .title2.weight(.medium), fills: true) {
+            ChipButton(title: "=", font: .title2.weight(.medium), tint: Theme.operation, fills: true) {
                 store.resolveCalculator()
             }
             .disabled(!store.canResolveCalculation)
@@ -88,6 +88,7 @@ struct ContextStripView: View {
 struct ChipButton: View {
     let title: String
     var font: Font = .callout.weight(.semibold)
+    var tint: Color = Theme.text
     var isProminent = false
     /// Stretches to share the strip instead of hugging its title.
     var fills = false
@@ -106,7 +107,7 @@ struct ChipButton: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .foregroundStyle(isProminent ? Theme.onInk : Theme.text)
+                .foregroundStyle(isProminent ? Theme.onInk : tint)
                 .padding(.horizontal, fills ? 2 : 13)
                 .frame(minWidth: 48, maxWidth: fills ? .infinity : nil, minHeight: Metrics.stripHeight)
                 .background(isProminent ? Theme.ink : Theme.soft)

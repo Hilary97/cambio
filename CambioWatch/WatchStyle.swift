@@ -6,8 +6,8 @@ import SwiftUI
 /// OLED screen that is always dark. Values are fixed rather than adaptive, because a watch has no
 /// light appearance to adapt to.
 ///
-/// Source of truth for the brand hues is `CambioApp/Views/Theme.swift`; these are its dark-mode
-/// values, which are the ones an always-black canvas needs.
+/// The phone's `Theme` wears Solarized Osaka; the watch keeps its own slate and emerald, which an
+/// always-black canvas needs.
 enum WatchStyle {
     static let canvas = Color(hex: 0x000000)
     static let surface = Color(hex: 0x1C1C1E)
