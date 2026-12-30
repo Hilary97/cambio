@@ -41,6 +41,7 @@ CambioKit/                  Swift package: the domain, macOS-compatible, no Swif
     CambioCopy.swift        every user-facing string and derived label
   Tests/CambioCoreTests/    swift-testing suites
 odd/tasks/port-cambio-iphone.md   specs, tasks and log of this port
+tools/make-icon.swift       draws the app icon in the Solarized Osaka colours
 tools/refresh-signing.sh    re-signs and reinstalls before the profile expires
 tools/com.hilary.cambio.refresh.plist   the daily LaunchAgent that runs it
 tools/tests/               the suite for that script, run in a sandbox
